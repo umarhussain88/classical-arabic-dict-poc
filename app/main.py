@@ -90,6 +90,11 @@ def index_page() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.get("/about")
+def about_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
+
+
 @app.get("/root/{root_slug}")
 def root_deep_link(root_slug: str) -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")

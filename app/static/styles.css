@@ -1317,3 +1317,133 @@ mark.ar-hl {
   font-size: 0.92rem;
   text-align: center;
 }
+
+/* About, Methodology & Attributions Page */
+.about-section {
+  max-width: 960px;
+  margin: 0.45rem auto 2.5rem;
+}
+
+.about-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.about-hero {
+  margin-bottom: 1.2rem;
+}
+
+.about-title {
+  margin: 0 0 0.45rem;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 1.75rem;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.about-lead {
+  margin: 0;
+  font-size: 0.96rem;
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+
+.about-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+@media (max-width: 780px) {
+  .about-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.about-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.1rem 1.25rem;
+}
+
+.about-card h3 {
+  margin: 0 0 0.65rem;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 1.12rem;
+  font-weight: 600;
+  color: var(--rubric);
+}
+
+.about-list {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  font-size: 0.88rem;
+  line-height: 1.58;
+  color: var(--ink-secondary);
+}
+
+.about-list strong {
+  color: var(--ink);
+}
+
+.about-list code,
+.attr-item code {
+  font-size: 0.8rem;
+  padding: 0.08rem 0.3rem;
+  border-radius: 4px;
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+
+.about-note {
+  margin: 0.75rem 0 0;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.attr-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.9rem 1.25rem;
+  margin-top: 0.85rem;
+}
+
+@media (max-width: 720px) {
+  .attr-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.attr-item h4 {
+  margin: 0 0 0.25rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.attr-item h4 a,
+.attr-item p a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.attr-item h4 a:hover,
+.attr-item p a:hover {
+  text-decoration: underline;
+}
+
+.attr-item p {
+  margin: 0;
+  font-size: 0.83rem;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}

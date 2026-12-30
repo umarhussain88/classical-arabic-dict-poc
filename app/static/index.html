@@ -24,6 +24,15 @@
         <span id="latency-badge" class="scholar-only meta-chip" title="In-RAM search latency"></span>
         <button
           type="button"
+          id="about-toggle"
+          class="control-pill"
+          aria-pressed="false"
+          title="How this site works, primary sources, and attributions"
+        >
+          About &amp; Sources
+        </button>
+        <button
+          type="button"
           id="scholar-toggle"
           class="control-pill"
           aria-pressed="false"
@@ -91,6 +100,8 @@
         <button type="button" class="example-link" data-sample="forgive">forgive</button>
         <span class="dot">·</span>
         <button type="button" id="home-open-keypad" class="example-link">Arabic keyboard (<span lang="ar">أ ب ت</span> · <span id="home-shortcut-hint">⌘K</span>)</button>
+        <span class="dot">·</span>
+        <button type="button" id="home-open-about" class="example-link">How it works &amp; sources</button>
       </div>
 
       <div id="disambiguation-bar" class="disambiguation-bar hidden" aria-live="polite"></div>
@@ -179,6 +190,125 @@
           <div id="ar-body" class="pane-scroll lisan-body"></div>
         </article>
       </div>
+    </section>
+
+    <!-- About, Methodology & Attributions Page (/about or #/about) -->
+    <section id="about-section" class="about-section hidden" aria-label="About and Sources">
+      <div class="about-top-row">
+        <button type="button" id="about-back-btn" class="text-action">← Back</button>
+        <span class="meta-chip">12,876 Classical Roots · Zero AI Fabrication · Zero Trackers</span>
+      </div>
+
+      <article class="about-hero">
+        <h2 class="about-title">How <span lang="ar" dir="rtl">المعجم</span> Works &amp; Who Built What Came Before</h2>
+        <p class="about-lead">
+          An independent, fast, ad-free reading and root-lookup interface unifying three foundational classical
+          Arabic authorities — with <strong>zero machine-translated or AI-generated definitions</strong>. Every English
+          gloss comes directly from Edward William Lane, and every Arabic entry comes verbatim from Ibn Manẓūr or
+          al-Zabīdī.
+        </p>
+      </article>
+
+      <div class="about-grid">
+        <section class="about-card">
+          <h3>Primary Classical Sources</h3>
+          <ul class="about-list">
+            <li>
+              <strong>Lane’s <em>Arabic-English Lexicon</em> (London, 1863–1893)</strong> — <strong>5,202 roots</strong>.
+              Eight-part English synthesis drawing on <em>Lisān al-ʿArab</em>, <em>al-Qāmūs</em>, <em>Tāj al-ʿArūs</em>,
+              <em>al-Ṣiḥāḥ</em>, and <em>al-Miṣbāḥ</em>, with clickable source abbreviations (<code>S</code>, <code>K</code>,
+              <code>TA</code>, <code>Msb</code>, etc.).
+            </li>
+            <li>
+              <strong>Ibn Manẓūr’s <em>Lisān al-ʿArab</em> (ت ٧١١ هـ)</strong> — <strong>9,117 roots</strong>.
+              Indexed with classical 15-volume Dar Sadir volume &amp; page citations.
+            </li>
+            <li>
+              <strong>Murtaḍā al-Zabīdī’s <em>Tāj al-ʿArūs</em> (ت ١٢٠٥ هـ)</strong> — <strong>11,853 roots</strong>.
+              40-volume Dar al-Hidaya pagination, with al-Fīrūzābādī’s <em>al-Qāmūs al-Muḥīṭ</em> base text
+              (<span lang="ar" dir="rtl">متن القاموس</span>) highlighted in rubric ink.
+            </li>
+          </ul>
+          <p class="about-note">
+            Across the corpus: <strong>12,876 canonical roots</strong> total, <strong>4,922 paired English + Arabic</strong>
+            entries, and <strong>4,283 triple-attested roots</strong> appearing in all three lexicons.
+          </p>
+        </section>
+
+        <section class="about-card">
+          <h3>How Search &amp; <em>Ṣarf</em> Lookup Work</h3>
+          <ul class="about-list">
+            <li>
+              <strong>Four-Path Engine:</strong> Accepts Arabic roots or inflected words
+              (<code>يستغفرون</code> → <span lang="ar" dir="rtl">غ ف ر</span>,
+              <code>اتّقى</code> → <span lang="ar" dir="rtl">و ق ي</span>), phonetic Latin
+              (<code>na sa ra</code>, <code>baab</code>), Buckwalter (<code>nSr</code>), or English words
+              (<code>help</code>, <code>door</code>, <code>forgive</code>).
+            </li>
+            <li>
+              <strong><code>⌘K</code> / <code>Ctrl+K</code> Typable Arabic Pad:</strong> Built for beginners and mobile
+              devices — tap any of the 28 classical letters (starting with plain <em>alif</em> <span lang="ar">ا</span>)
+              and 8 <em>hamza</em>/ending keys, or type phonetic pairs like <code>sh</code>, <code>gh</code>,
+              <code>th</code>, <code>kh</code> for live root matches.
+            </li>
+            <li>
+              <strong>Classical <em>Awzān</em> &amp; Tap-to-Lookup:</strong> Filter Lane’s definitions by traditional
+              verb measures (<span lang="ar" dir="rtl">فَعَلَ</span> through <span lang="ar" dir="rtl">اسْتَفْعَلَ</span>)
+              and nouns (<span lang="ar" dir="rtl">أسماء</span>). Inside <em>Lisān</em> and <em>Tāj</em>, tap any Arabic
+              word to jump to its root.
+            </li>
+            <li>
+              <strong>Single-Page Scan Verification (<code>Verify Scan ↗</code>):</strong> Links directly to the
+              corresponding volume &amp; page in Internet Archive’s BookReader so you can inspect the print scan
+              without downloading 30–50 MB PDFs.
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <section class="about-card about-card-wide">
+        <h3>Standing on the Shoulders of Others — Sources &amp; Attributions</h3>
+        <p class="about-note">
+          This site is only an indexing and reading layer built atop decades of unpaid archival, scholarly, and
+          open-source work by earlier teams:
+        </p>
+        <div class="attr-grid">
+          <div class="attr-item">
+            <h4><a href="https://github.com/laneslexicon/lexicon_xml" target="_blank" rel="noopener noreferrer">Perseus Digital Library &amp; <code>laneslexicon</code> ↗</a></h4>
+            <p>
+              Tufts University’s Perseus Project digitized Lane’s 8 volumes with support from the US Department of
+              Education and the Max Planck Society; <strong>Alpheios Technical Services</strong> refined the XML structure,
+              and the <code>laneslexicon/lexicon_xml</code> maintainers continue community proofreading.
+              Licensed under <strong>CC BY-SA 3.0 US</strong>.
+            </p>
+          </div>
+          <div class="attr-item">
+            <h4><a href="https://github.com/OpenITI" target="_blank" rel="noopener noreferrer">OpenITI Corpus (<code>0725AH</code> &amp; <code>1225AH</code>) ↗</a></h4>
+            <p>
+              Open Islamicate Texts Initiative encoded, structured, and preserved the digital editions of Ibn Manẓūr’s
+              <em>Lisān al-ʿArab</em> and al-Zabīdī’s <em>Tāj al-ʿArūs</em> with full classical volume/page markers.
+              Licensed under <strong>CC BY-NC-SA 4.0</strong>.
+            </p>
+          </div>
+          <div class="attr-item">
+            <h4><a href="https://github.com/git85hub/lisan345" target="_blank" rel="noopener noreferrer">Orhan Elmaz — <code>lisan345</code> ↗</a></h4>
+            <p>
+              Root inventory and Qurʾānic root cross-check derived from Orhan Elmaz’s
+              <em>Studien zu den koranischen Hapaxlegomena unikaler Wurzeln</em> (2011).
+            </p>
+          </div>
+          <div class="attr-item">
+            <h4><a href="https://archive.org" target="_blank" rel="noopener noreferrer">Internet Archive, Open Fonts &amp; Code ↗</a></h4>
+            <p>
+              Archival print page verification streamed via <strong>Internet Archive BookReader</strong>. Classical
+              Arabic typesetting uses <strong>Amiri</strong> (Khaled Hosny) and <strong>Scheherazade New</strong> (SIL),
+              paired with <strong>Newsreader</strong> and <strong>Inter</strong>. Application and ETL code are
+              MIT-licensed on
+              <a href="https://github.com/umarhussain88/classical-arabic-dict-poc" target="_blank" rel="noopener noreferrer">GitHub ↗</a>.
+            </p>
+          </div>
+        </div>
+      </section>
     </section>
   </main>
 

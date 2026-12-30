@@ -58,6 +58,7 @@ def export_static_site() -> None:
     )
     (DIST_DIR / "_headers").write_text(headers_txt, encoding="utf-8")
     (DIST_DIR / "_redirects").write_text(
+        "/about          /index.html     200\n"
         "/root/static/*  /static/:splat  200\n"
         "/root/data/*    /data/:splat    200\n"
         "/root/*         /index.html     200\n",

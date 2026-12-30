@@ -16,6 +16,10 @@
   const kpBackspace = document.getElementById("kp-backspace");
   const kpClear = document.getElementById("kp-clear");
   const latencyBadge = document.getElementById("latency-badge");
+  const aboutToggle = document.getElementById("about-toggle");
+  const homeOpenAbout = document.getElementById("home-open-about");
+  const aboutSection = document.getElementById("about-section");
+  const aboutBackBtn = document.getElementById("about-back-btn");
   const scholarToggle = document.getElementById("scholar-toggle");
   const disambigBar = document.getElementById("disambiguation-bar");
   const resultsSection = document.getElementById("results-section");
@@ -208,9 +212,11 @@
       if (ready) {
         useStaticClient = true;
         // Re-run pending initial route or search once static index finishes loading
-        const hashRoot = window.location.hash.match(/^#\/root\/(.+)$/);
-        if (hashRoot) {
-          openRoot(decodeURIComponent(hashRoot[1]), false);
+        const route = resolveRoute();
+        if (route.mode === "root") {
+          openRoot(route.root, false);
+        } else if (route.mode === "about") {
+          openAbout(false);
         } else if (searchInput.value.trim()) {
           runSearch(searchInput.value);
         }
@@ -244,19 +250,41 @@
     bodyEl.classList.toggle("state-home", mode === "home");
     bodyEl.classList.toggle("state-search", mode === "search");
     bodyEl.classList.toggle("state-reader", mode === "reader");
+    bodyEl.classList.toggle("state-about", mode === "about");
+    if (aboutToggle) {
+      aboutToggle.setAttribute("aria-pressed", mode === "about" ? "true" : "false");
+    }
 
     if (mode === "home") {
       resultsSection.classList.add("hidden");
       readerSection.classList.add("hidden");
+      aboutSection.classList.add("hidden");
       disambigBar.classList.add("hidden");
     } else if (mode === "search") {
       resultsSection.classList.remove("hidden");
       readerSection.classList.add("hidden");
+      aboutSection.classList.add("hidden");
     } else if (mode === "reader") {
       resultsSection.classList.add("hidden");
       readerSection.classList.remove("hidden");
+      aboutSection.classList.add("hidden");
+      disambigBar.classList.add("hidden");
+    } else if (mode === "about") {
+      resultsSection.classList.add("hidden");
+      readerSection.classList.add("hidden");
+      aboutSection.classList.remove("hidden");
       disambigBar.classList.add("hidden");
     }
+  }
+
+  function openAbout(pushUrl = true) {
+    setKeypadOpen(false);
+    if (pushUrl) {
+      const nextUrl = useStaticClient ? "#/about" : "/about";
+      history.pushState({ mode: "about" }, "", nextUrl);
+    }
+    setPageState("about");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   // Build mobile-friendly + typable Arabic Alphabet Modal
@@ -1075,7 +1103,7 @@
     }
   });
 
-  backBtn.addEventListener("click", () => {
+  function returnFromAboutOrReader() {
     const baseHome = useStaticClient ? window.location.pathname : "/";
     history.pushState({}, "", baseHome);
     if (searchInput.value.trim()) {
@@ -1084,7 +1112,24 @@
       setPageState("home");
       searchInput.focus();
     }
-  });
+  }
+
+  backBtn.addEventListener("click", returnFromAboutOrReader);
+  if (aboutBackBtn) aboutBackBtn.addEventListener("click", returnFromAboutOrReader);
+
+  if (aboutToggle) {
+    aboutToggle.addEventListener("click", () => {
+      if (bodyEl.classList.contains("state-about")) {
+        returnFromAboutOrReader();
+      } else {
+        openAbout(true);
+      }
+    });
+  }
+
+  if (homeOpenAbout) {
+    homeOpenAbout.addEventListener("click", () => openAbout(true));
+  }
 
   brandLink.addEventListener("click", (ev) => {
     ev.preventDefault();
@@ -1115,30 +1160,32 @@
     }
   });
 
-  function resolveRouteRoot() {
+  function resolveRoute() {
     const hm = window.location.hash.match(/^#\/root\/(.+)$/);
-    if (hm) return decodeURIComponent(hm[1]);
+    if (hm) return { mode: "root", root: decodeURIComponent(hm[1]) };
+    if (window.location.hash === "#/about") return { mode: "about" };
     const pm = window.location.pathname.match(/\/root\/(.+)$/);
-    if (pm) return decodeURIComponent(pm[1]);
-    return null;
+    if (pm) return { mode: "root", root: decodeURIComponent(pm[1]) };
+    if (/\/about\/?$/.test(window.location.pathname)) return { mode: "about" };
+    return { mode: "home" };
   }
 
-  window.addEventListener("popstate", () => {
-    const r = resolveRouteRoot();
-    if (r) {
-      openRoot(r, false);
+  function applyRoute(route) {
+    if (route.mode === "root") {
+      openRoot(route.root, false);
+    } else if (route.mode === "about") {
+      openAbout(false);
     } else if (searchInput.value.trim()) {
       runSearch(searchInput.value);
     } else {
       setPageState("home");
     }
+  }
+
+  window.addEventListener("popstate", () => {
+    applyRoute(resolveRoute());
   });
 
   // Boot route
-  const initRoot = resolveRouteRoot();
-  if (initRoot) {
-    openRoot(initRoot, false);
-  } else {
-    setPageState("home");
-  }
+  applyRoute(resolveRoute());
 })();
