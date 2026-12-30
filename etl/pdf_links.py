@@ -112,7 +112,7 @@ def taj_pdf_info(vol_page_str: str) -> dict[str, str]:
         if v_start <= vol <= v_end:
             approx_page = max(1, (vol - v_start) * 560 + page)
             return {
-                "label": f"Vol. {vol}, p. {page} (Vols {v_start}–{v_end})",
+                "label": f"Vol. {vol}, p. {page} (~Vols {v_start}–{v_end} scan)",
                 "pdf_url": _bookreader_url(_TAJ_ARCHIVE_ITEM, subprefix, approx_page),
             }
     return {"label": f"Vol. {vol}, p. {page}", "pdf_url": f"https://archive.org/details/{_TAJ_ARCHIVE_ITEM}"}

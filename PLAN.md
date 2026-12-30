@@ -84,36 +84,36 @@ Any agent picking up this plan must evaluate architectural, UX, and data decisio
 
 ### Phase 0 — Arabist Discovery & Upstream Data/License Audit *(Weekend 1 — Zero UI Code)*
 - [ ] **Field Interviews (3–5 Arabists / students):** Ask what physical books vs apps/sites they currently use, why `almaany.com` / `ejtaal.net` / `hawramani.com` annoy them, and what 3 lookup habits happen most (root lookup, reading classical text lookup, English-to-Arabic lookup).
-- [ ] **License & Source Inspection:** Clone and inspect `laneslexicon/lexicon_xml`, `laneslexicon/LexiconDatabase`, `git85hub/lisan345`, and OpenITI *Lisān al-ʿArab*. Document exact licenses and choose repo license structure cleanly.
-- [ ] **Coverage Check:** Audit how Lane’s entries align with *Lisān al-ʿArab* roots (check root representation formats, weak-letter conventions, and late-letter Lane coverage gaps).
-- [ ] **Build Golden Benchmark (`tests/eval_queries.json`):** Curate **50 real test queries** across: raw roots, inflected verbs/nouns (`Form I–X`, broken plurals), hollow/defective/hamzated roots, Buckwalter queries, and English keywords.
-- **Exit Gate:** Written `DATA_AUDIT.md` confirming exact sources, compatible licensing, and top 3 UX requirements validated by Arabists.
+- [x] **License & Source Inspection:** Clone and inspect `laneslexicon/lexicon_xml`, `git85hub/lisan345`, OpenITI *Lisān al-ʿArab*, and OpenITI *Tāj al-ʿArūs*. Document exact licenses in `LICENSE` + `NOTICE`.
+- [x] **Coverage Check:** Audit how Lane’s entries align with *Lisān al-ʿArab* & *Tāj al-ʿArūs* roots (weak-letter, geminate, hamzated, and post-Qāf coverage gaps).
+- [x] **Build Golden Benchmark (`tests/eval_queries.json`):** Curate **50 real test queries** across: raw roots, inflected verbs/nouns (`فَعَلَ`–`اسْتَفْعَلَ`, broken plurals), hollow/defective/hamzated roots, Romanized *awzān*, Buckwalter queries, and English keywords.
+- **Exit Gate:** Written `DATA_AUDIT.md` confirming exact sources, compatible licensing, and alignment findings (`✅` `DATA_AUDIT.md` added; field interviews ongoing via live POC).
 
 ### Phase 1 — Deterministic ETL & Search Evaluation CLI *(Weekends 2–3)*
-- [ ] Implement Python normalization & Buckwalter module (`etl/normalize.py`) keeping raw classical strings untouched.
-- [ ] Parse Lane XML + *Lisān al-ʿArab* into normalized SQLite schema + `FTS5` indexes (`etl/build_db.py`).
-- [ ] Integrate open Arabic morphological stemmer/root candidate generator (`etl/stemmer.py`) so inflected words rank the true root in Top 3.
-- [ ] Run automated benchmark against the 50 golden queries (`pytest tests/test_eval.py`); iterate ranking weights until Top-3 root accuracy hits `>= 90%` on benchmark suite.
-- **Exit Gate:** Reproducible `lexicon.sqlite` built cleanly by script + benchmark passing locally.
+- [x] Implement Python normalization & Buckwalter/Perseus module (`etl/normalize.py`, `etl/translit.py`) keeping raw classical strings untouched.
+- [x] Parse Lane XML + *Lisān al-ʿArab* + *Tāj al-ʿArūs* into normalized O(1) SQLite entry store + in-RAM prominence index + static JSON export (`etl/build_index.py`, `etl/export_static.py`).
+- [x] Integrate open Arabic morphological stemmer/root candidate generator (`etl/stemmer.py` + `app/static/search_client.js`) so inflected words rank the true root in Top 3.
+- [x] Run automated benchmark against the 50 golden queries (`pytest` + `tests/test_static_parity.mjs`); Top-3 >= 100% and Top-1 >= 94% on benchmark suite.
+- **Exit Gate:** Reproducible index built cleanly by script + benchmark passing locally & in CI.
 
 ### Phase 2 — High-Craft Web UI & Edge Backend MVP *(Weekends 4–6)*
-- [ ] Scaffold frontend + edge API (`web/`) with strict TypeScript, CSP headers, and zero third-party trackers.
-- [ ] Build core pages:
-  - `/` — Instant focused search bar (`/` / `⌘K`), sample queries, zero visual noise.
-  - `/root/[root]` — Clean split/tabbed view of **Lane’s Lexicon (EN)** + ***Lisān al-ʿArab* (AR)** with collapsible sense blocks, form pills, exact volume/page citations, and permalink copy.
-- [ ] Add query disambiguation UX (*"Searched `استغفار` -> Matched root `غ-ف-ر` (also check ...)"*).
-- [ ] Deploy read-only staging build to free edge tier (e.g., Cloudflare Pages + D1/Turso), verify cold/warm latency (`< 100ms`), rate-limiting, and mobile RTL rendering.
+- [x] Scaffold frontend + FastAPI & serverless static export (`app/`, `etl/export_static.py`) with strict CSP headers and zero third-party trackers.
+- [x] Build core pages:
+  - `/` — Google-clean search bar (`/`), `⌘K`/`Ctrl+K` typable + tappable Arabic keyboard, progressive `Scholar Mode`.
+  - `/root/[root]` — Clean split/tabbed view of **Lane’s Lexicon (EN)** + ***Lisān al-ʿArab* / *Tāj al-ʿArūs* (AR)** with *awzān* filter pills, font-size controls, single-page Archive.org BookReader `Verify Scan ↗` links, and permalink copy.
+- [x] Add query disambiguation UX (*"Root of `استغفر`: `غ ف ر`"*).
+- [x] Deploy read-only static build to free edge tier (GitHub Pages CI/CD; Cloudflare Pages `_headers`/`_redirects` ready).
 - **Exit Gate:** Public staging URL works seamlessly on mobile & desktop for 50 benchmark lookups.
 
 ### Phase 3 — Arabist Beta, Typo Loop & Polish *(Weekends 7–8)*
 - [ ] Put staging URL in front of the 3–5 Arabist friends from Phase 0; log every failed lookup, confusing classical abbreviation in Lane’s entries, and readability complaint.
-- [ ] Add **hover/tap abbreviation glossary** for Lane’s classical source abbreviations (*al-Ṣiḥāḥ*, *al-Qāmūs al-Muḥīṭ*, *Tāj al-ʿArūs*, etc.—huge UX win for non-specialists!).
-- [ ] Wire *"Report entry error"* GitHub Issue template deep links on each entry card.
+- [x] Add **hover/tap abbreviation glossary** for Lane’s classical source abbreviations (*al-Ṣiḥāḥ*, *al-Qāmūs al-Muḥīṭ*, *Tāj al-ʿArūs*, etc.).
+- [x] Wire *"Report entry error"* GitHub Issue template deep links on each entry card.
 - **Exit Gate:** At least 2 Arabists bookmark and prefer it over `almaany.com` / `ejtaal.net` for a real study session.
 
 ### Phase 4 — Public Open-Source Release & Low-Ops Hardening
-- [ ] Add `README.md`, `CONTRIBUTING.md`, `LICENSE` + `NOTICE`, reproducible `make build-db` instructions, and GitHub Actions CI (`ruff`, `pytest`, `tsc`, Playwright smoke check).
-- [ ] Verify edge caching headers, abuse/rate-limit rules, and free-tier quota alerts.
+- [x] Add `README.md`, `LICENSE` + `NOTICE`, reproducible build instructions, and GitHub Actions CI (`ruff`, `pytest`, static JS parity check, GitHub Pages CD).
+- [ ] Add `CONTRIBUTING.md`, Playwright browser smoke check, and verify free-tier quota alerts.
 - [ ] Publish v1 open-source release.
 
 ---

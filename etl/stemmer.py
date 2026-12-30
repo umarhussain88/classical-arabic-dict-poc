@@ -56,6 +56,7 @@ def guess_roots(
     known_roots: set[str],
     norm_to_roots: dict[str, list[str]],
     prominence: dict[str, float] | None = None,
+    has_lane_map: dict[str, bool] | None = None,
     limit: int = 6,
 ) -> list[RootCandidate]:
     """Return ranked Classical Arabic root candidates for an inflected Arabic word."""
@@ -67,6 +68,7 @@ def guess_roots(
         return []
 
     prom = prominence or {}
+    has_lane_flag = has_lane_map or {}
     best: dict[str, tuple[float, str]] = {}
 
     def add(raw_cand: str, conf: float, reason: str) -> None:
@@ -99,9 +101,10 @@ def guess_roots(
             if prev is None or score > prev[0]:
                 best[kr] = (score, why)
 
-    # 0. Exact root match (penalize tiny <20-prominence cross-ref stubs like 'قال' vs 'قول')
+    # 0. Exact root match (penalize tiny <20-prominence or Lane-less medial-alif stubs like 'قال' vs 'قول')
     if cleaned in known_roots:
-        exact_base = 1.00 if prom.get(cleaned, 0.0) >= 20.0 else 0.80
+        is_weak_alif_stub = not has_lane_flag.get(cleaned, True) and len(cleaned) == 3 and cleaned[1] == "ا"
+        exact_base = 1.00 if (prom.get(cleaned, 0.0) >= 20.0 and not is_weak_alif_stub) else 0.78
         add(cleaned, exact_base, "exact root")
     else:
         add(cleaned, 1.00, "exact root")

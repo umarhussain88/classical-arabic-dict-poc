@@ -39,6 +39,8 @@
   const arHighlightCount = document.getElementById("ar-highlight-count");
   const copyCiteBtn = document.getElementById("copy-cite-btn");
   const reportIssueLink = document.getElementById("report-issue-link");
+  const fontDecBtn = document.getElementById("font-dec");
+  const fontIncBtn = document.getElementById("font-inc");
   const abbrToast = document.getElementById("abbr-toast");
   const backBtn = document.getElementById("back-to-results");
   const brandLink = document.getElementById("brand-link");
@@ -187,6 +189,7 @@
   let activeLayout = "split";   // "split" | "lane" | "lisan" | "taj"
   let scholarMode = false;
   let drawerManualOpen = false;
+  let readerScale = 1.0;
   let keypadOpen = false;
   let kpResultsList = [];
   let kpSelectedIdx = 0;
@@ -467,7 +470,20 @@
     const t = localStorage.getItem("mujam_theme");
     if (t) applyTheme(t);
     if (localStorage.getItem("mujam_scholar") === "1") applyScholarMode(true);
+    const rs = parseFloat(localStorage.getItem("mujam_scale") || "1");
+    if (!Number.isNaN(rs) && rs >= 0.8 && rs <= 1.45) applyReaderScale(rs);
   } catch (_) {}
+
+  function applyReaderScale(nextScale) {
+    readerScale = Math.max(0.85, Math.min(1.4, Number(nextScale.toFixed(2))));
+    htmlEl.style.setProperty("--reader-scale", String(readerScale));
+    try {
+      localStorage.setItem("mujam_scale", String(readerScale));
+    } catch (_) {}
+  }
+
+  if (fontDecBtn) fontDecBtn.addEventListener("click", () => applyReaderScale(readerScale - 0.08));
+  if (fontIncBtn) fontIncBtn.addEventListener("click", () => applyReaderScale(readerScale + 0.08));
 
   document.querySelectorAll(".theme-opt").forEach((b) => {
     b.addEventListener("click", () => applyTheme(b.dataset.setTheme));
@@ -760,7 +776,12 @@
       return e.form_tag === activeFormFilter;
     });
 
-    laneBody.innerHTML = filtered
+    const groupedHeads = groups.filter((g) => g.is_grouped).map((g) => g.lane_root_bw);
+    const groupedNoticeHtml = groupedHeads.length
+      ? `<div class="grouped-notice">Grouped entry in Lane’s incomplete section (<code>${escapeHtml(groupedHeads.join(", "))}</code>) — consult <em>Lisān al-ʿArab</em> or <em>Tāj al-ʿArūs</em> for full root coverage.</div>`
+      : "";
+
+    laneBody.innerHTML = groupedNoticeHtml + filtered
       .map((e, i) => {
         const w = getWaznInfo(e.form_tag);
         const senses = (e.senses_html || [])

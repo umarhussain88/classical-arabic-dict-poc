@@ -122,6 +122,7 @@ class LexiconSearchEngine:
         self.known_roots: set[str] = set()
         self.norm_to_roots: dict[str, list[str]] = {}
         self.prominence_map: dict[str, float] = {}
+        self.has_lane_map: dict[str, bool] = {}
         # Precomputed fast-scan tuples for <1.5ms keystroke search
         self._fast_rows: list[tuple] = []
         self._load()
@@ -138,6 +139,7 @@ class LexiconSearchEngine:
             self.known_roots.add(r)
             self.norm_to_roots.setdefault(d["root_norm"], []).append(r)
             self.prominence_map[r] = d["prominence_score"]
+            self.has_lane_map[r] = bool(d.get("has_lane"))
 
             # Precompute compact phonetic keys ("na sa ra" -> "nasara")
             p_compacts: list[str] = []
@@ -225,6 +227,7 @@ class LexiconSearchEngine:
                 self.known_roots,
                 self.norm_to_roots,
                 prominence=self.prominence_map,
+                has_lane_map=self.has_lane_map,
                 limit=6,
             )
             for idx, cand in enumerate(candidates):
@@ -242,11 +245,12 @@ class LexiconSearchEngine:
                         "confidence": cand.confidence,
                     }
                 )
-                tier = (
-                    225.0
-                    if (cand.reason == "exact root" and doc["prominence_score"] >= 20.0)
-                    else (198.0 - idx * 14.0)
+                is_strong_exact = (
+                    cand.reason == "exact root"
+                    and doc["prominence_score"] >= 20.0
+                    and (doc["has_lane"] or len(clean_root_letters(q)) != 3 or clean_root_letters(q)[1] != "ا")
                 )
+                tier = 225.0 if is_strong_exact else (198.0 - idx * 14.0)
                 scored[cand.root_ar] = (
                     tier + cand.confidence * 25.0 + doc["prominence_score"] * 0.22,
                     "morphology" if cand.reason != "exact root" else "exact_root",

@@ -330,8 +330,10 @@ window.MujamStaticClient = (() => {
     };
 
     if (byRoot.has(cleaned)) {
-      const p = byRoot.get(cleaned).prominence_score || 0;
-      add(cleaned, p >= 20 ? 1.0 : 0.8, "exact root");
+      const doc = byRoot.get(cleaned);
+      const p = doc.prominence_score || 0;
+      const isWeakAlifStub = !doc.has_lane && cleaned.length === 3 && cleaned[1] === "ا";
+      add(cleaned, p >= 20 && !isWeakAlifStub ? 1.0 : 0.78, "exact root");
     } else {
       add(cleaned, 1.0, "exact root");
     }
@@ -481,7 +483,11 @@ window.MujamStaticClient = (() => {
             reason: c.reason,
             confidence: c.confidence,
           });
-          const tier = c.reason === "exact root" && doc.prominence_score >= 20 ? 225 : 198 - idx * 14;
+          const isStrongExact =
+            c.reason === "exact root" &&
+            doc.prominence_score >= 20 &&
+            (doc.has_lane || letters.length !== 3 || letters[1] !== "ا");
+          const tier = isStrongExact ? 225 : 198 - idx * 14;
           scored.set(c.root_ar, tier + c.confidence * 25 + doc.prominence_score * 0.22);
         });
         for (const d of docs) {

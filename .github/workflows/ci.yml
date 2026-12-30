@@ -41,8 +41,9 @@ jobs:
       - name: Run pytest benchmark & security header checks
         run: pytest -v
 
-      - name: Verify static bundle export
+      - name: Verify static bundle export & JS parity benchmark
         run: |
           python -m etl.export_static
           test -f dist/index.html
           test -f dist/data/search_index_slim.json
+          node tests/test_static_parity.mjs
