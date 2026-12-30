@@ -1,7 +1,11 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "classical-arabic-dict"
 version = "0.1.0"
-description = "Open-Source Classical Arabic Lexicon POC (Lane + Lisān al-ʿArab)"
+description = "Open-Source Classical Arabic Lexicon POC (Lane + Lisān al-ʿArab + Tāj al-ʿArūs)"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.110.0",
@@ -14,6 +18,9 @@ dev = [
     "pytest>=8.0.0",
     "ruff>=0.5.0",
 ]
+
+[tool.setuptools.packages.find]
+include = ["app*", "etl*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
