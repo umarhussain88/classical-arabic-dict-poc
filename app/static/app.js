@@ -43,9 +43,9 @@
   const backBtn = document.getElementById("back-to-results");
   const brandLink = document.getElementById("brand-link");
 
-  // Beginner-friendly Alphabetical Arabic Tap Pad (أ ب ت order + keyboard shortcut hint)
+  // 28 classical Arabic letters in alphabetical (هجائي) order starting with Alif (ا)
   const ARABIC_KEYS = [
-    ["أ", "a"],
+    ["ا", "a"],
     ["ب", "b"],
     ["ت", "t"],
     ["ث", "th"],
@@ -75,10 +75,28 @@
     ["ي", "y / i"],
   ];
 
+  // Secondary strip for Hamza seats, Alif Maqṣūra, and Tāʾ Marbūṭa
+  const ARABIC_EXTRA_KEYS = [
+    ["أ", "A"],
+    ["إ", "I"],
+    ["آ", "|"],
+    ["ؤ", "&"],
+    ["ئ", "}"],
+    ["ء", "'"],
+    ["ى", "Y"],
+    ["ة", "p"],
+  ];
+
   // Typable Latin -> Arabic key map inside the Cmd+K / Ctrl+K popup
   const LATIN_KEY_TO_AR = {
-    a: "أ",
+    a: "ا",
     A: "أ",
+    I: "إ",
+    "|": "آ",
+    "&": "ؤ",
+    "}": "ئ",
+    Y: "ى",
+    p: "ة",
     b: "ب",
     t: "ت",
     v: "ث",
@@ -240,13 +258,21 @@
 
   // Build mobile-friendly + typable Arabic Alphabet Modal
   function initArabicKeypad() {
-    keypadGrid.innerHTML = ARABIC_KEYS.map(
+    const mainHtml = ARABIC_KEYS.map(
       ([ar, lat]) => `
         <button type="button" class="kp-key" data-kp-char="${escapeHtml(ar)}">
           <span class="kp-ar" lang="ar">${escapeHtml(ar)}</span>
           <span class="kp-lat">${escapeHtml(lat)}</span>
         </button>`
     ).join("");
+    const extraHtml = ARABIC_EXTRA_KEYS.map(
+      ([ar, lat]) => `
+        <button type="button" class="kp-key kp-key-extra" data-kp-char="${escapeHtml(ar)}">
+          <span class="kp-ar" lang="ar">${escapeHtml(ar)}</span>
+          <span class="kp-lat">${escapeHtml(lat)}</span>
+        </button>`
+    ).join("");
+    keypadGrid.innerHTML = `${mainHtml}<div class="keypad-extra-row" dir="rtl">${extraHtml}</div>`;
   }
   initArabicKeypad();
 

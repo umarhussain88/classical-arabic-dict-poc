@@ -436,6 +436,21 @@ body:not(.state-home) .hero-wordmark {
   transform: scale(0.96);
 }
 
+.keypad-extra-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 0.34rem;
+  margin-top: 0.25rem;
+  padding-top: 0.42rem;
+  border-top: 1px dashed var(--border);
+}
+
+.kp-key-extra {
+  min-height: 40px;
+  background: var(--surface-muted);
+}
+
 .kp-results {
   margin-top: 0.75rem;
   border-top: 1px solid var(--border);
