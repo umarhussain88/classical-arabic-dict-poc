@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="sepia" data-scholar="off">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>المعجم — Classical Arabic Lexicon</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body class="state-home">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" id="brand-link" class="topbar-brand" aria-label="Home">
+        <span class="topbar-brand-ar" lang="ar" dir="rtl">المعجم</span>
+        <span class="topbar-brand-sub">Lane · Lisān · Tāj</span>
+      </a>
+
+      <div class="topbar-right">
+        <span id="latency-badge" class="scholar-only meta-chip" title="In-RAM search latency"></span>
+        <button
+          type="button"
+          id="scholar-toggle"
+          class="control-pill"
+          aria-pressed="false"
+          title="Toggle Buckwalter, verb forms, citations, and filter tools"
+        >
+          Scholar Mode
+        </button>
+        <div class="theme-switcher" role="group" aria-label="Theme">
+          <button type="button" class="theme-opt active" data-set-theme="sepia">Sepia</button>
+          <button type="button" class="theme-opt" data-set-theme="light">Light</button>
+          <button type="button" class="theme-opt" data-set-theme="dark">Dark</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Centered Google-like Hero / Docked Search Bar -->
+    <section class="search-stage">
+      <div class="hero-wordmark">
+        <h1 class="hero-ar" lang="ar" dir="rtl">المعجم</h1>
+        <p class="hero-sub">Lane’s Lexicon · <em>Lisān al-ʿArab</em> · <em>Tāj al-ʿArūs</em></p>
+      </div>
+
+      <div class="search-bar">
+        <svg class="search-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <circle cx="8.5" cy="8.5" r="5.75" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M13 13L17 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+        <input
+          id="search-input"
+          type="search"
+          dir="auto"
+          maxlength="120"
+          autocomplete="off"
+          spellcheck="false"
+          autofocus
+          placeholder="Search Arabic, phonetic (na sa ra), or English..."
+          aria-label="Search classical Arabic lexicon"
+        />
+        <button
+          type="button"
+          id="keypad-toggle"
+          class="keypad-btn"
+          aria-expanded="false"
+          title="Tap Arabic letters (beginner & mobile friendly)"
+        >
+          <span lang="ar" dir="rtl">أ ب ت</span>
+        </button>
+        <kbd id="search-kbd" class="search-kbd" title="Press / or Cmd+K">/</kbd>
+      </div>
+
+      <!-- Collapsible Mobile-Friendly Alphabetical Arabic Tap Pad -->
+      <div id="arabic-keypad" class="arabic-keypad hidden" role="region" aria-label="Arabic letter pad">
+        <div class="keypad-header">
+          <span class="keypad-hint">Tap letters in root or word order — each key shows its sound</span>
+          <div class="keypad-actions">
+            <button type="button" id="kp-backspace" class="kp-util-btn" title="Delete last letter">⌫ Back</button>
+            <button type="button" id="kp-clear" class="kp-util-btn" title="Clear input">Clear</button>
+          </div>
+        </div>
+        <div id="keypad-grid" class="keypad-grid" dir="rtl"></div>
+      </div>
+
+      <div id="home-examples" class="home-examples">
+        <span class="examples-label">Try</span>
+        <button type="button" class="example-link" data-sample="na">na</button>
+        <span class="dot">·</span>
+        <button type="button" class="example-link" data-sample="na sa ra">na sa ra</button>
+        <span class="dot">·</span>
+        <button type="button" class="example-link ar-ex" data-sample="يستغفرون" lang="ar" dir="rtl">يستغفرون</button>
+        <span class="dot">·</span>
+        <button type="button" class="example-link ar-ex" data-sample="اتّقى" lang="ar" dir="rtl">اتّقى</button>
+        <span class="dot">·</span>
+        <button type="button" class="example-link" data-sample="forgive">forgive</button>
+        <span class="dot">·</span>
+        <button type="button" id="home-open-keypad" class="example-link">Browse Arabic letters (<span lang="ar">أ ب ت</span>)</button>
+      </div>
+
+      <div id="disambiguation-bar" class="disambiguation-bar hidden" aria-live="polite"></div>
+    </section>
+
+    <!-- Clean Single-Column Search Results -->
+    <section id="results-section" class="results-section hidden" aria-label="Search results">
+      <div id="results-list" class="results-list" role="listbox"></div>
+    </section>
+
+    <!-- Calm Side-by-Side Reader -->
+    <section id="reader-section" class="reader-section hidden" aria-live="polite">
+      <div class="reader-toolbar">
+        <button type="button" id="back-to-results" class="text-action">← Results</button>
+
+        <div class="reader-controls">
+          <div class="segmented" role="tablist" aria-label="Lexicon view">
+            <button type="button" class="seg-btn active" data-layout="split">Side-by-Side</button>
+            <button type="button" class="seg-btn" data-layout="lane">Lane (EN)</button>
+            <button type="button" class="seg-btn" data-layout="lisan">Lisān (AR)</button>
+            <button type="button" class="seg-btn" data-layout="taj">Tāj (AR)</button>
+          </div>
+          <button type="button" id="tools-drawer-btn" class="control-pill" aria-expanded="false">
+            + Filters &amp; Tools
+          </button>
+        </div>
+      </div>
+
+      <div id="root-banner" class="root-banner"></div>
+
+      <!-- Progressive Disclosure Drawer -->
+      <div id="reader-tools-drawer" class="reader-tools-drawer hidden">
+        <div id="lane-form-pills" class="form-pills"></div>
+        <div class="drawer-right">
+          <input
+            id="ar-highlight-input"
+            type="search"
+            dir="rtl"
+            lang="ar"
+            class="lisan-search-input"
+            placeholder="ابحث داخل النص العربي..."
+            aria-label="Highlight Arabic text inside entry"
+          />
+          <span id="ar-highlight-count" class="meta-chip hidden"></span>
+          <button type="button" id="copy-cite-btn" class="control-pill">Copy Link</button>
+          <a id="report-issue-link" href="#" target="_blank" rel="noopener noreferrer" class="control-pill">Report Issue ↗</a>
+        </div>
+      </div>
+
+      <!-- Click-any-Arabic-word quick lookup bar + abbreviation toast -->
+      <div id="word-lookup-bar" class="word-lookup-bar hidden" role="status"></div>
+      <div id="abbr-toast" class="abbr-toast hidden" role="status"></div>
+
+      <div id="lexicon-panes" class="lexicon-panes layout-split">
+        <!-- Left: Lane's Lexicon (EN) -->
+        <article id="lane-pane" class="lex-pane lane-pane">
+          <header class="pane-head">
+            <h2 class="pane-title">Lane’s Lexicon</h2>
+            <div class="pane-head-meta">
+              <span id="lane-provenance" class="pane-cite"></span>
+              <a id="lane-pdf-link" href="#" target="_blank" rel="noopener noreferrer" class="pdf-link hidden" title="Compare against scanned printed volume on Archive.org">Verify PDF ↗</a>
+            </div>
+          </header>
+          <div id="lane-body" class="pane-scroll lane-body"></div>
+        </article>
+
+        <!-- Right: Classical Arabic Lexicons (Lisān al-ʿArab & Tāj al-ʿArūs) -->
+        <article id="ar-pane" class="lex-pane ar-pane" dir="rtl" lang="ar">
+          <header class="pane-head ar-pane-head">
+            <div class="ar-source-tabs" role="tablist" aria-label="Arabic lexicon source">
+              <button type="button" id="tab-ar-lisan" class="ar-src-btn active" data-ar-source="lisan">لسان العرب</button>
+              <button type="button" id="tab-ar-taj" class="ar-src-btn" data-ar-source="taj">تاج العروس</button>
+            </div>
+            <div class="pane-head-meta" dir="ltr">
+              <span id="ar-provenance" class="pane-cite"></span>
+              <a id="ar-pdf-link" href="#" target="_blank" rel="noopener noreferrer" class="pdf-link hidden" title="Compare against scanned printed volume on Archive.org">Verify PDF ↗</a>
+            </div>
+          </header>
+          <div id="ar-body" class="pane-scroll lisan-body"></div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/search_client.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

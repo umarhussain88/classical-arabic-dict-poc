@@ -1,0 +1,402 @@
+"""In-RAM Typesense-style prefix, phonetic, English-gloss, and Arabic-morphology search engine.
+
+Holds all ~9,900 root documents in ~4 MB of RAM for sub-2ms search-as-you-type autocomplete
+sorted by deterministic Classical Prominence Score, while retrieving full side-by-side
+Lane + Lisān al-ʿArab entries in O(1) by primary key from entries_store.sqlite.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+import time
+from pathlib import Path
+
+from etl.build_index import LANE_ABBREVIATIONS, _VICTORIAN_SYNONYMS
+from etl.normalize import clean_root_letters, format_root_spaced, normalize_arabic
+from etl.stemmer import guess_roots
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = BASE_DIR / "data"
+
+_ARABIC_CHAR_RE = re.compile(r"[\u0600-\u06FF]")
+_CONSONANTS_ONLY_RE = re.compile(r"^[bcdfghjklmnpqrstvwxyz*$'|&{}]+$", re.I)
+_EN_STOPWORDS = {
+    "the", "and", "for", "with", "from", "that", "this", "his", "her", "him",
+    "its", "was", "were", "are", "has", "had", "not", "but", "one", "upon",
+    "into", "out", "off", "over", "under", "than", "also", "became", "thing",
+}
+
+
+def _expand_gloss_words(gloss_text: str) -> set[str]:
+    words: set[str] = set()
+    for tok in re.findall(r"[a-zA-Z]{3,}", gloss_text.lower()):
+        words.add(tok)
+        for syn in _VICTORIAN_SYNONYMS.get(tok, ()):
+            for sub in syn.split():
+                if len(sub) >= 3:
+                    words.add(sub)
+    return words
+
+
+class LexiconSearchEngine:
+    """Fast in-memory lexicon search & O(1) entry reader."""
+
+    def __init__(self, index_path: Path | None = None, db_path: Path | None = None) -> None:
+        self.index_path = index_path or (DATA_DIR / "search_index.json")
+        self.db_path = db_path or (DATA_DIR / "entries_store.sqlite")
+        self.docs: list[dict] = []
+        self.by_root: dict[str, dict] = {}
+        self.known_roots: set[str] = set()
+        self.norm_to_roots: dict[str, list[str]] = {}
+        self.prominence_map: dict[str, float] = {}
+        # Precomputed fast-scan tuples for <1.5ms keystroke search
+        self._fast_rows: list[tuple] = []
+        self._load()
+
+    def _load(self) -> None:
+        raw_docs = json.loads(self.index_path.read_text(encoding="utf-8"))
+        # Guarantee prominence descending order
+        raw_docs.sort(key=lambda d: d["prominence_score"], reverse=True)
+        self.docs = raw_docs
+
+        for d in self.docs:
+            r = d["root_ar"]
+            self.by_root[r] = d
+            self.known_roots.add(r)
+            self.norm_to_roots.setdefault(d["root_norm"], []).append(r)
+            self.prominence_map[r] = d["prominence_score"]
+
+            # Precompute compact phonetic keys ("na sa ra" -> "nasara")
+            p_compacts: list[str] = []
+            for pk in d.get("phonetic_keys", ()):
+                c = re.sub(r"[^a-z]", "", pk.lower())
+                if c and c not in p_compacts:
+                    p_compacts.append(c)
+
+            # Primary sense keywords: top-ranked 18 en_keywords (weighted by Form I + frequency) + primary_gloss
+            top_weighted_en = set(d.get("en_keywords", ())[:18]) | _expand_gloss_words(d.get("primary_gloss", ""))
+            all_en = set(d.get("en_keywords", ())) | top_weighted_en
+
+            bw_raw = d.get("root_bw", "")
+            bw_lower = bw_raw.lower()
+            has_real_lemma = bool(d.get("has_lane") and d.get("lemma_ar") != r)
+
+            self._fast_rows.append(
+                (
+                    d,
+                    r,
+                    d["root_norm"],
+                    bw_raw,
+                    bw_lower,
+                    tuple(p_compacts),
+                    top_weighted_en,
+                    all_en,
+                    d["prominence_score"],
+                    has_real_lemma,
+                )
+            )
+
+    def stats(self) -> dict:
+        both = sum(1 for d in self.docs if d["has_lane"] and (d["has_lisan"] or d.get("has_taj")))
+        lane_only = sum(1 for d in self.docs if d["has_lane"])
+        lisan_only = sum(1 for d in self.docs if d["has_lisan"])
+        taj_only = sum(1 for d in self.docs if d.get("has_taj"))
+        return {
+            "total_roots": len(self.docs),
+            "lane_roots": lane_only,
+            "lisan_roots": lisan_only,
+            "taj_roots": taj_only,
+            "paired_roots": both,
+            "abbreviations_count": len(LANE_ABBREVIATIONS),
+        }
+
+    def search(self, query: str, limit: int = 16) -> dict:
+        """Execute sub-2ms search across Arabic morphology, phonetic Latin, Buckwalter, and English."""
+        t0 = time.perf_counter()
+        q = (query or "").strip()[:120]
+
+        if not q:
+            top = [self._public_doc(d, "featured", "High-frequency classical root") for d in self.docs[:limit]]
+            return {
+                "query": "",
+                "mode": "featured",
+                "detected_roots": [],
+                "results": top,
+                "elapsed_ms": round((time.perf_counter() - t0) * 1000, 2),
+            }
+
+        if _ARABIC_CHAR_RE.search(q):
+            res = self._search_arabic(q, limit)
+        else:
+            res = self._search_latin(q, limit)
+
+        res["elapsed_ms"] = round((time.perf_counter() - t0) * 1000, 2)
+        return res
+
+    def _search_arabic(self, q: str, limit: int) -> dict:
+        letters = clean_root_letters(q)
+        norm_q = normalize_arabic(letters)
+        scored: dict[str, tuple[float, str, str]] = {}
+        detected_pills: list[dict] = []
+
+        # 1. Prefix autocomplete for 1–2 Arabic letters (sorted by prominence!)
+        if 1 <= len(norm_q) <= 2:
+            for d, r, r_norm, *_rest, prom, _has_lemma in self._fast_rows:
+                if r.startswith(letters) or r_norm.startswith(norm_q):
+                    exact_prefix_bonus = 8.0 if r.startswith(letters) else 0.0
+                    scored[r] = (100.0 + exact_prefix_bonus + prom, "arabic_prefix", f"Starts with {letters}")
+        else:
+            # 2. Morphological root candidates for 3+ letter Arabic input
+            candidates = guess_roots(
+                q,
+                self.known_roots,
+                self.norm_to_roots,
+                prominence=self.prominence_map,
+                limit=6,
+            )
+            for idx, cand in enumerate(candidates):
+                doc = self.by_root.get(cand.root_ar)
+                if not doc:
+                    continue
+                detected_pills.append(
+                    {
+                        "root_ar": cand.root_ar,
+                        "root_spaced": format_root_spaced(cand.root_ar),
+                        "lemma_ar": doc["lemma_ar"],
+                        "lemma_latin": doc["lemma_latin"],
+                        "primary_gloss": doc["primary_gloss"],
+                        "reason": cand.reason,
+                        "confidence": cand.confidence,
+                    }
+                )
+                tier = 220.0 if cand.reason == "exact root" else (185.0 - idx * 8.0)
+                scored[cand.root_ar] = (
+                    tier + cand.confidence * 25.0 + doc["prominence_score"] * 0.25,
+                    "morphology" if cand.reason != "exact root" else "exact_root",
+                    cand.reason,
+                )
+
+            # 3. Also include direct prefix matches on root_norm (e.g. typing 3 letters of a 4-letter root)
+            for d, r, r_norm, *_rest, prom, _has_lemma in self._fast_rows:
+                if r not in scored and (r.startswith(letters) or r_norm.startswith(norm_q)):
+                    scored[r] = (110.0 + prom, "arabic_prefix", "Root prefix")
+
+        ranked = sorted(scored.items(), key=lambda kv: kv[1][0], reverse=True)[:limit]
+        results = [
+            self._public_doc(self.by_root[r], info[1], info[2])
+            for r, info in ranked
+            if r in self.by_root
+        ]
+        return {
+            "query": q,
+            "mode": "arabic",
+            "detected_roots": detected_pills,
+            "results": results,
+        }
+
+    def _search_latin(self, q: str, limit: int) -> dict:
+        en_clean = re.sub(r"^to\s+", "", q.lower().strip())
+        en_tokens = [t for t in re.findall(r"[a-z]{3,}", en_clean) if t not in _EN_STOPWORDS]
+        compact = re.sub(r"[^a-z0-9]", "", q.lower())
+        is_consonant_skeleton = bool(_CONSONANTS_ONLY_RE.match(q.replace("-", "").replace(" ", ""))) and not re.search(
+            r"[aeiou]", q, re.I
+        )
+        raw_nospace = q.replace("-", "").replace(" ", "")
+
+        scored: list[tuple[float, dict, str, str]] = []
+
+        for (
+            d,
+            r,
+            _r_norm,
+            bw_raw,
+            bw_lower,
+            p_compacts,
+            primary_en,
+            all_en,
+            prom,
+            has_real_lemma,
+        ) in self._fast_rows:
+            best_score = -1.0
+            match_kind = ""
+            match_note = ""
+
+            # 1. Exact Buckwalter root (case-sensitive e.g. nSr, ktb, Ax*, $d)
+            if raw_nospace and raw_nospace == bw_raw:
+                best_score = 240.0 + prom
+                match_kind = "buckwalter"
+                match_note = f"Buckwalter root ({bw_raw})"
+            elif is_consonant_skeleton and len(compact) >= 2 and compact == bw_lower:
+                best_score = 225.0 + prom
+                match_kind = "consonant_root"
+                match_note = f"Root consonants ({compact})"
+
+            # 2. Exact phonetic Latin lemma ("nasara" / "na sa ra" -> naṣara; require >= 4 chars so "na" is treated as prefix)
+            if len(compact) >= 4 and compact in p_compacts:
+                sc = 235.0 + prom + (6.0 if has_real_lemma else 0.0)
+                if sc > best_score:
+                    best_score = sc
+                    match_kind = "phonetic_exact"
+                    match_note = f"Phonetic match ({d['lemma_latin']})"
+
+            # 3. English gloss match (exact token in top/Form-I senses vs secondary senses)
+            if en_tokens:
+                if len(en_tokens) == 1:
+                    tok0 = en_tokens[0]
+                    if tok0 in primary_en:
+                        sc = 195.0 + prom
+                        if sc > best_score:
+                            best_score = sc
+                            match_kind = "english_primary"
+                            match_note = f"Primary English sense ('{tok0}')"
+                    elif tok0 in all_en:
+                        sc = 145.0 + prom * 0.7
+                        if sc > best_score:
+                            best_score = sc
+                            match_kind = "english_gloss"
+                            match_note = f"English sense ('{tok0}')"
+                else:
+                    if all(t in primary_en for t in en_tokens):
+                        sc = 205.0 + prom
+                        if sc > best_score:
+                            best_score = sc
+                            match_kind = "english_primary"
+                            match_note = "Multi-word English sense"
+                    elif all(t in all_en for t in en_tokens):
+                        sc = 160.0 + prom * 0.8
+                        if sc > best_score:
+                            best_score = sc
+                            match_kind = "english_gloss"
+                            match_note = "English gloss keywords"
+
+            # 4. Phonetic prefix autocomplete ("na" / "nas" / "na sa" -> naṣara, naẓara, ...)
+            if compact and best_score < 190.0:
+                if any(pk.startswith(compact) for pk in p_compacts):
+                    lemma_bonus = 10.0 if has_real_lemma else 0.0
+                    paired_bonus = 5.0 if (d["has_lane"] and d["has_lisan"]) else 0.0
+                    sc = 120.0 + lemma_bonus + paired_bonus + prom
+                    if sc > best_score:
+                        best_score = sc
+                        match_kind = "phonetic_prefix"
+                        match_note = f"Phonetic prefix ({d['lemma_latin']})"
+                elif is_consonant_skeleton and bw_lower.startswith(compact):
+                    sc = 115.0 + prom
+                    if sc > best_score:
+                        best_score = sc
+                        match_kind = "buckwalter_prefix"
+                        match_note = f"Root prefix ({bw_raw})"
+
+            # 5. English prefix match for >= 4 chars ("forgiv" -> forgive -> غفر)
+            if len(compact) >= 4 and best_score < 120.0:
+                if any(w.startswith(compact) for w in primary_en):
+                    sc = 108.0 + prom
+                    if sc > best_score:
+                        best_score = sc
+                        match_kind = "english_prefix"
+                        match_note = "English sense prefix"
+
+            # 6. Lightweight 1-edit typo/vowel-drop match on phonetic lemma (e.g. "nasra" -> "nasara")
+            if len(compact) >= 4 and best_score < 0:
+                for pk in p_compacts[:2]:
+                    if abs(len(pk) - len(compact)) <= 1 and _within_one_edit(compact, pk):
+                        best_score = 80.0 + prom
+                        match_kind = "fuzzy_phonetic"
+                        match_note = f"Close to {d['lemma_latin']}"
+                        break
+
+            if best_score >= 0:
+                scored.append((best_score, d, match_kind, match_note))
+
+        scored.sort(key=lambda item: item[0], reverse=True)
+        results = [self._public_doc(d, kind, note) for _sc, d, kind, note in scored[:limit]]
+        return {
+            "query": q,
+            "mode": "latin",
+            "detected_roots": [],
+            "results": results,
+        }
+
+    def get_root_entry(self, root_slug: str) -> dict | None:
+        """Fetch full side-by-side Lane + Lisān al-ʿArab entry in O(1) from SQLite store."""
+        cleaned = clean_root_letters(root_slug) or root_slug.strip()
+        target = cleaned
+        if target not in self.by_root:
+            # Fallback: try normalized lookup (e.g. /root/اخذ -> أخذ, /root/رمى -> رمي)
+            norm = normalize_arabic(cleaned)
+            cands = self.norm_to_roots.get(norm, [])
+            if cands:
+                target = cands[0]
+            else:
+                # Try Buckwalter slug (e.g. /root/nSr or /root/ktb)
+                for d in self.docs:
+                    if d["root_bw"] == root_slug.strip():
+                        target = d["root_ar"]
+                        break
+
+        conn = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True)
+        try:
+            row = conn.execute(
+                "SELECT payload_json FROM root_entries WHERE root_ar = ?",
+                (target,),
+            ).fetchone()
+        finally:
+            conn.close()
+
+        if not row:
+            return None
+        payload = json.loads(row[0])
+        payload["abbreviations"] = LANE_ABBREVIATIONS
+        return payload
+
+    @staticmethod
+    def _public_doc(d: dict, match_kind: str, match_note: str) -> dict:
+        return {
+            "root_ar": d["root_ar"],
+            "root_spaced": d["root_spaced"],
+            "root_bw": d["root_bw"],
+            "letter_count": d["letter_count"],
+            "lemma_ar": d["lemma_ar"],
+            "lemma_latin": d["lemma_latin"],
+            "primary_gloss": d["primary_gloss"],
+            "lisan_preview": d["lisan_preview"],
+            "forms": d["forms"],
+            "has_lane": d["has_lane"],
+            "has_lisan": d["has_lisan"],
+            "has_taj": d.get("has_taj", False),
+            "lane_page": d["lane_page"],
+            "lisan_page": d["lisan_page"],
+            "taj_page": d.get("taj_page", ""),
+            "prominence_score": d["prominence_score"],
+            "match_kind": match_kind,
+            "match_note": match_note,
+        }
+
+
+def _within_one_edit(a: str, b: str) -> bool:
+    """Fast O(L) check for Levenshtein/Damerau distance <= 1."""
+    la, lb = len(a), len(b)
+    if abs(la - lb) > 1:
+        return False
+    if la == lb:
+        diffs = [i for i in range(la) if a[i] != b[i]]
+        if len(diffs) <= 1:
+            return True
+        if len(diffs) == 2 and diffs[1] == diffs[0] + 1:
+            i = diffs[0]
+            return a[i] == b[i + 1] and a[i + 1] == b[i]
+        return False
+    # Insertion/deletion
+    short, long_s = (a, b) if la < lb else (b, a)
+    i = j = edits = 0
+    while i < len(short) and j < len(long_s):
+        if short[i] == long_s[j]:
+            i += 1
+            j += 1
+        else:
+            edits += 1
+            if edits > 1:
+                return False
+            j += 1
+    return True

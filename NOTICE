@@ -1,0 +1,20 @@
+# NOTICE — Upstream Classical Arabic Corpora & Attributions
+
+The application and ETL code in this repository are licensed under the MIT License (`LICENSE`).
+At build time (`python -m etl.fetch_corpora`), the pipeline downloads open-access classical
+Arabic lexical datasets governed by their respective upstream licenses:
+
+1. **Edward William Lane’s *An Arabic-English Lexicon* (London, 1863–1893)**
+   - **Digital Source:** [`laneslexicon/lexicon_xml`](https://github.com/laneslexicon/lexicon_xml)
+   - **Required Attribution:** Text provided by Perseus Digital Library, with funding from The U.S. Department of Education and The Max Planck Society. Additional XML cleanup by Alpheios Technical Services, LLC, and community corrections by the `laneslexicon` contributors.
+   - **License:** Creative Commons Attribution-ShareAlike 3.0 United States (**CC BY-SA 3.0 US**).
+
+2. **Ibn Manẓūr’s *Lisān al-ʿArab* (d. 711 AH) & Murtaḍā al-Zabīdī’s *Tāj al-ʿArūs* (d. 1205 AH)**
+   - **Digital Source:** [Open Islamicate Texts Initiative (OpenITI)](https://github.com/OpenITI) (`0711IbnManzurIfriqi.LisanCarab.Shamela0001687-ara1` and `1205MurtadaZabidi.TajCarus.Shamela0007030-ara1`).
+   - **License:** Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (**CC BY-NC-SA 4.0**).
+
+3. **`lisan345` Root Inventory**
+   - **Digital Source:** [`git85hub/lisan345`](https://github.com/git85hub/lisan345) — Orhan Elmaz, *Lisan345* / *Studien zu den koranischen Hapaxlegomena unikaler Wurzeln* (Wiesbaden: Harrassowitz, 2011).
+
+4. **Print Volume PDF Verification Scans**
+   - Linked externally on Internet Archive (`archive.org`) for scholarly verification against public-domain printed editions.

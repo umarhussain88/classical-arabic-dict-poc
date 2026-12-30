@@ -1,0 +1,13 @@
+# Raw downloaded corpora and generated build artifacts
+data/
+dist/
+*.sqlite
+*.sqlite-*
+*.db
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv/
+node_modules/
+.DS_Store

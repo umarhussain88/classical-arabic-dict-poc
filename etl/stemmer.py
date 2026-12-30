@@ -1,0 +1,302 @@
+"""Classical Arabic morphological root candidate generator.
+
+Extracts ranked triliteral and quadriliteral root candidates from inflected
+verbs, participles, masdars, broken plurals, and weak/geminate/hamzated forms,
+filtering strictly against attested lexicon roots.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from etl.normalize import clean_root_letters, normalize_arabic
+
+
+@dataclass(frozen=True)
+class RootCandidate:
+    root_ar: str
+    reason: str
+    confidence: float
+
+
+# High-frequency irregular / orthographic classical mappings
+_IRREGULAR_MAP: dict[str, list[tuple[str, str]]] = {
+    "الله": [("أله", "Divine Name")],
+    "اللهم": [("أله", "Divine Name")],
+    "صلاه": [("صلو", "orthographic و -> ا")],
+    "زكاه": [("زكو", "orthographic و -> ا")],
+    "حياه": [("حيي", "orthographic ي -> ا")],
+    "غداه": [("غدو", "orthographic و -> ا")],
+    "نجاه": [("نجو", "orthographic و -> ا")],
+    "تراه": [("رأي", "dropped hamza")],
+    "يري": [("رأي", "dropped hamza")],
+    "يرون": [("رأي", "dropped hamza")],
+    "اريت": [("رأي", "dropped hamza")],
+    "ناس": [("أنس", "dropped initial hamza"), ("نوس", "alternate classical derivation")],
+    "خير": [("خير", "direct")],
+    "شر": [("شرر", "geminate")],
+    "ماء": [("موه", "classical root of ماء"), ("مأي", "alternate")],
+    "فم": [("فوه", "classical root of فم")],
+    "دم": [("دمي", "biliteral/defective"), ("دمو", "alternate")],
+    "يد": [("يدي", "biliteral/defective")],
+    "سنه": [("سنو", "defective"), ("سنه", "direct")],
+    "اب": [("أبو", "biliteral/defective")],
+    "اخ": [("أخو", "biliteral/defective")],
+    "ابن": [("بني", "initial alif wasla"), ("بنو", "alternate")],
+    "اسم": [("سمو", "initial alif wasla")],
+}
+
+_PROCLITICS = ("", "و", "ف", "ب", "ك", "ل", "س", "وب", "وف", "ول", "وس", "فب", "فل", "فس")
+_OBJ_SUFFIXES = ("", "كم", "هم", "هما", "هن", "كن", "نا", "ها", "ني", "ه", "ك")
+_INFL_SUFFIXES = ("", "ون", "ين", "ان", "ات", "تم", "تن", "تما", "نا", "وا", "تا", "ت", "ن", "ا", "ه", "ي")
+
+
+def guess_roots(
+    surface_query: str,
+    known_roots: set[str],
+    norm_to_roots: dict[str, list[str]],
+    prominence: dict[str, float] | None = None,
+    limit: int = 6,
+) -> list[RootCandidate]:
+    """Return ranked Classical Arabic root candidates for an inflected Arabic word."""
+    # Detect explicit shadda on final radical of short geminate forms (e.g. شدّ / شدّوا / مدّت)
+    has_shadda = "\u0651" in surface_query
+    cleaned = clean_root_letters(surface_query)
+    if not cleaned:
+        return []
+
+    prom = prominence or {}
+    best: dict[str, tuple[float, str]] = {}
+
+    def add(raw_cand: str, conf: float, reason: str) -> None:
+        # Match both exact and normalized forms against known dictionary roots
+        matches: list[str] = []
+        if raw_cand in known_roots:
+            matches.append(raw_cand)
+        norm_c = normalize_arabic(raw_cand)
+        for kr in norm_to_roots.get(norm_c, ()):
+            if kr not in matches:
+                matches.append(kr)
+        for m in matches:
+            # Blend pattern confidence with mild prominence tie-breaker (0..0.08)
+            p_bonus = min(prom.get(m, 0.0) / 100.0, 1.0) * 0.08
+            score = conf + p_bonus
+            prev = best.get(m)
+            if prev is None or score > prev[0]:
+                best[m] = (score, reason)
+
+    # 0. Exact root match
+    add(cleaned, 1.00, "exact root")
+
+    norm_word = normalize_arabic(cleaned)
+
+    # 1. Irregular / orthographic lookup (with or without ال / proclitics)
+    for stem_try in _strip_outer_affixes(norm_word):
+        if stem_try in _IRREGULAR_MAP:
+            for r_ar, why in _IRREGULAR_MAP[stem_try]:
+                add(r_ar, 0.96, why)
+
+    # 2. Generate stripped stems across proclitic + article + suffix combinations
+    stems = _generate_stems(norm_word)
+    for stem, penalty in stems:
+        base_conf = max(0.45, 0.92 - penalty)
+        if has_shadda and len(stem) == 2:
+            add(stem + stem[1], min(1.0, base_conf + 0.06), "explicit shadda geminate (مضعّف)")
+        _analyze_templatic_stem(stem, base_conf, add)
+
+    ranked = sorted(best.items(), key=lambda kv: kv[1][0], reverse=True)[:limit]
+    return [RootCandidate(root_ar=r, reason=info[1], confidence=round(min(info[0], 1.0), 3)) for r, info in ranked]
+
+
+def _strip_outer_affixes(word: str) -> list[str]:
+    """Strip proclitics and definite article ال / لل."""
+    out: list[str] = [word]
+    for p in _PROCLITICS:
+        if p and word.startswith(p) and len(word) - len(p) >= 2:
+            rem = word[len(p) :]
+            out.append(rem)
+            if rem.startswith("ال") and len(rem) >= 4:
+                out.append(rem[2:])
+    if word.startswith("ال") and len(word) >= 4:
+        out.append(word[2:])
+    if word.startswith("لل") and len(word) >= 4:
+        out.append(word[2:])
+    return list(dict.fromkeys(out))
+
+
+def _generate_stems(word: str) -> list[tuple[str, float]]:
+    """Produce candidate core stems with small affix-stripping penalties."""
+    stems: dict[str, float] = {}
+
+    def record(s: str, pen: float) -> None:
+        if len(s) >= 2:
+            if s not in stems or pen < stems[s]:
+                stems[s] = pen
+
+    outer = _strip_outer_affixes(word)
+    for idx, w in enumerate(outer):
+        p_pen = 0.0 if idx == 0 else 0.03
+        record(w, p_pen)
+        for obj in _OBJ_SUFFIXES:
+            if obj and not w.endswith(obj):
+                continue
+            w1 = w[: len(w) - len(obj)] if obj else w
+            o_pen = p_pen + (0.03 if obj else 0.0)
+            record(w1, o_pen)
+            for infl in _INFL_SUFFIXES:
+                if infl and w1.endswith(infl) and len(w1) - len(infl) >= 2:
+                    w2 = w1[: len(w1) - len(infl)]
+                    # Stripping single 'ا' leaving '...و' on a plural verb ending in 'وا' is noisy (قالوا -> قلو)
+                    extra_pen = 0.07 if (infl == "ا" and w1.endswith("وا")) else 0.03
+                    record(w2, o_pen + extra_pen)
+    return sorted(stems.items(), key=lambda kv: kv[1])
+
+
+def _analyze_templatic_stem(stem: str, conf: float, add) -> None:
+    """Apply Classical Arabic morphological templates (Forms I–X, participles, weak/geminate)."""
+    n = len(stem)
+
+    # Direct 3- or 4-letter root
+    if n in (3, 4):
+        add(stem, conf, "direct stem")
+
+    # 2-letter reduced stem -> geminate (شد -> شدد), assimilated (صل -> وصل / خذ -> أخذ),
+    # hollow (قل -> قول/قيل), defective (رم -> رمي/رمو)
+    if n == 2:
+        c1, c2 = stem[0], stem[1]
+        add(c1 + c2 + c2, conf - 0.04, "geminate (مضعّف)")
+        add("و" + c1 + c2, conf - 0.06, "assimilated (مثال واوي)")
+        add("أ" + c1 + c2, conf - 0.07, "initial hamza")
+        add(c1 + "و" + c2, conf - 0.06, "hollow (أجوف واوي)")
+        add(c1 + "ي" + c2, conf - 0.06, "hollow (أجوف يائي)")
+        add(c1 + c2 + "ي", conf - 0.06, "defective (ناقص يائي)")
+        add(c1 + c2 + "و", conf - 0.06, "defective (ناقص واوي)")
+        return
+
+    # 3-letter weak/hamzated alternations (قال -> قول/قيل, رمي/دعا -> رمي/دعو, سال -> سأل)
+    if n == 3:
+        c1, c2, c3 = stem[0], stem[1], stem[2]
+        if c2 in ("ا", "ء"):
+            add(c1 + "و" + c3, conf - 0.02, "hollow (أجوف واوي)")
+            add(c1 + "ي" + c3, conf - 0.02, "hollow (أجوف يائي)")
+            add(c1 + "أ" + c3, conf - 0.03, "medial hamza")
+        if c3 in ("ا", "ي", "ء"):
+            add(c1 + c2 + "ي", conf - 0.02, "defective (ناقص يائي)")
+            add(c1 + c2 + "و", conf - 0.02, "defective (ناقص واوي)")
+            add(c1 + c2 + "أ", conf - 0.03, "final hamza")
+        # Imperfective of 2-letter weak/geminate (يشد -> شدد, يقل -> قول, يصل -> وصل, يرم -> رمي)
+        if c1 in ("ي", "ت", "ن", "ا"):
+            _analyze_templatic_stem(stem[1:], conf - 0.05, add)
+
+    # Form X: استـ / يستـ / تستـ / نستـ / مستـ
+    for pref in ("است", "يست", "تست", "نست", "مست"):
+        if stem.startswith(pref) and n - len(pref) >= 2:
+            rem = stem[len(pref) :]
+            # استغفار -> غفار -> غفر ; استقام -> قام -> قوم ; استعد -> عد -> عدد
+            if len(rem) == 4 and rem[2] == "ا":
+                add(rem[0] + rem[1] + rem[3], conf, "Form X masdar (استفعال)")
+            if len(rem) == 3 and rem[1] == "ا":
+                add(rem[0] + "و" + rem[2], conf, "Form X hollow (استقام)")
+                add(rem[0] + "ي" + rem[2], conf, "Form X hollow")
+            _analyze_templatic_stem(rem, conf - 0.01, add)
+
+    # Form VII: انـ / ينـ / تنـ / منـ
+    for pref in ("ان", "ين", "تن", "من"):
+        if stem.startswith(pref) and n - len(pref) >= 3:
+            rem = stem[len(pref) :]
+            if len(rem) == 4 and rem[2] == "ا":
+                add(rem[0] + rem[1] + rem[3], conf - 0.01, "Form VII masdar (انفعال)")
+            _analyze_templatic_stem(rem, conf - 0.03, add)
+
+    # Form V / VI: تـ / يتـ / تتـ / نتـ / متـ
+    for pref in ("يت", "تت", "نت", "مت", "ت"):
+        if stem.startswith(pref) and n - len(pref) >= 3:
+            rem = stem[len(pref) :]
+            # تكاتب / متكاتب -> كاتب -> كتب
+            if len(rem) == 4 and rem[1] == "ا":
+                add(rem[0] + rem[2] + rem[3], conf - 0.01, "Form VI (تفاعل)")
+            # تفعيل -> فعيل -> فعل (تفسير -> فسر)
+            if len(rem) == 4 and rem[2] == "ي":
+                add(rem[0] + rem[1] + rem[3], conf - 0.01, "Form II masdar (تفعيل)")
+            _analyze_templatic_stem(rem, conf - 0.03, add)
+
+    # Form VIII assimilated & standard: افتعل / يفتعل / مفتعل / افتعال
+    for pref in ("ا", "ي", "ت", "ن", "م"):
+        if not stem.startswith(pref) or n - len(pref) < 3:
+            continue
+        rem = stem[1:]
+        # اتّقى / اتّصل / اتّخذ -> تقي / تصل / تخذ -> وقي / وصل / أخذ
+        if rem.startswith("ت") and len(rem) >= 2:
+            tail = rem[1:]
+            if len(tail) == 3 and tail[1] == "ا":  # اتّخاذ / اتّصال
+                tail = tail[0] + tail[2]
+            if len(tail) == 2:
+                add("و" + tail, conf - 0.01, "Form VIII assimilated (اتّعل <- و)")
+                add("أ" + tail, conf - 0.02, "Form VIII hamzated (اتّخذ <- أ)")
+        # اصطبر -> صبر, اضطرب -> ضرب, ازدجر -> زجر
+        if rem.startswith(("صط", "ضط")) and len(rem) >= 3:
+            c1 = rem[0]
+            rest = rem[2:]
+            if len(rest) == 3 and rest[1] == "ا":
+                rest = rest[0] + rest[2]
+            _analyze_templatic_stem(c1 + rest, conf - 0.01, add)
+        if rem.startswith("زد") and len(rem) >= 3:
+            rest = rem[2:]
+            if len(rest) == 3 and rest[1] == "ا":
+                rest = rest[0] + rest[2]
+            _analyze_templatic_stem("ز" + rest, conf - 0.01, add)
+        # Standard Form VIII: C1 + ت + C2 + (ا) + C3 (اكتتب, اكتتاب, مجتهد, يفتخر)
+        if len(rem) == 4 and rem[1] == "ت":
+            _analyze_templatic_stem(rem[0] + rem[2] + rem[3], conf - 0.01, add)
+        if len(rem) == 5 and rem[1] == "ت" and rem[3] == "ا":
+            add(rem[0] + rem[2] + rem[4], conf - 0.01, "Form VIII masdar (افتعال)")
+
+    # 4-letter templatic patterns
+    if n == 4:
+        # فاعل (كاتب -> كتب, قائل -> قول/قيل)
+        if stem[1] == "ا":
+            c1, c2, c3 = stem[0], stem[2], stem[3]
+            add(c1 + c2 + c3, conf - 0.01, "active participle / Form III (فاعل)")
+            if c2 == "ء":
+                add(c1 + "و" + c3, conf - 0.01, "hollow participle (قائل)")
+                add(c1 + "ي" + c3, conf - 0.01, "hollow participle (بائع)")
+        # فعال / فعول / فعيل (كتاب -> كتب, غفور -> غفر, رحيم -> رحم)
+        if stem[2] in ("ا", "و", "ي"):
+            add(stem[0] + stem[1] + stem[3], conf - 0.02, "nominal pattern (فعال/فعول/فعيل)")
+        # أفعل / يفعل / تفعل / نفعل / مفعل (يكتب -> كتب, أكتب -> كتب, مكتب -> كتب, مقام -> قوم)
+        if stem[0] in ("ا", "ي", "ت", "ن", "م"):
+            _analyze_templatic_stem(stem[1:], conf - 0.02, add)
+
+    # 5-letter templatic patterns
+    if n == 5:
+        # مفعول (مكتوب -> كتب, منصور -> نصر)
+        if stem[0] == "م" and stem[3] == "و":
+            add(stem[1] + stem[2] + stem[4], conf, "passive participle (مفعول)")
+        # مفعال / مفعيل + assimilated ميثاق -> وثق / ميزان -> وزن
+        if stem[0] == "م" and stem[3] in ("ا", "ي"):
+            if stem[1] == "ي":
+                add("و" + stem[2] + stem[4], conf, "instrumental/masdar (ميثاق <- و)")
+            add(stem[1] + stem[2] + stem[4], conf - 0.01, "pattern (مفعال/مفعيل)")
+        # مفاعل (مكاتب / مقاتل / مساجد -> كتب / قتل / سجد)
+        if stem[0] == "م" and stem[2] == "ا":
+            add(stem[1] + stem[3] + stem[4], conf - 0.01, "Form III participle / plural (مفاعل)")
+        # أفعال / إفعال (إسلام -> سلم, أقلام -> قلم)
+        if stem[0] == "ا" and stem[3] == "ا":
+            add(stem[1] + stem[2] + stem[4], conf - 0.01, "Form IV masdar / plural (أفعال)")
+        # فواعل / فعائل (كتائب -> كتب, رسائل -> رسل, فوارس -> فرس)
+        if stem[1] == "و" and stem[2] == "ا":
+            add(stem[0] + stem[3] + stem[4], conf - 0.02, "broken plural (فواعل)")
+        if stem[2] == "ا" and stem[3] == "ء":
+            add(stem[0] + stem[1] + stem[4], conf - 0.02, "broken plural (فعائل)")
+        # فعلان (رحمان / غفران -> رحم / غفر)
+        if stem.endswith("ان"):
+            add(stem[:3], conf - 0.02, "masdar/adjective (فعلان)")
+
+    # 6-letter templatic patterns
+    if n == 6:
+        # مفاعيل (مفاتيح -> فتح, مصابيح -> صبح, مساكين -> سكن)
+        if stem[0] == "م" and stem[2] == "ا" and stem[4] == "ي":
+            add(stem[1] + stem[3] + stem[5], conf, "broken plural (مفاعيل)")
+        # أفاعيل (أحاديث -> حدث, أباطيل -> بطل)
+        if stem[0] == "ا" and stem[2] == "ا" and stem[4] == "ي":
+            add(stem[1] + stem[3] + stem[5], conf, "broken plural (أفاعيل)")
