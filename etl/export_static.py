@@ -79,7 +79,7 @@ def export_static_site() -> None:
                 "b": d["root_bw"],
                 "la": d["lemma_ar"],
                 "ll": d["lemma_latin"],
-                "pk": d["phonetic_keys"][:3],
+                "pk": d["phonetic_keys"],
                 "g": d["primary_gloss"],
                 "ek": d["en_keywords"][:24],
                 "f": d["forms"],

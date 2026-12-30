@@ -527,7 +527,7 @@ def _split_lane_senses(entry_html: str) -> list[dict]:
     if not tokens:
         return []
     senses: list[dict] = []
-    lead = tokens[0].strip()
+    lead = tokens[0].lstrip(" :;,").strip()
     if lead:
         senses.append({"marker": "A1", "tier": "primary", "html": lead})
     for i in range(1, len(tokens) - 1, 2):
@@ -602,9 +602,14 @@ def extract_root_summary(
     forms: list[str] = []
     lane_page = ""
 
-    # Prefer non-supplement, non-grouped Form I verb for canonical vocalized lemma
+    # Prefer non-supplement, non-grouped Form I verb for canonical vocalized lemma,
+    # while also indexing major noun headwords (e.g. بَابٌ -> bab/baab, كِتَابٌ -> kitab)
     ordered_groups = sorted(lane_groups, key=lambda g: (g["is_grouped"], g["is_supplement"]))
     chosen_orth_bw = ""
+    form1_len = 0
+    best_noun_entry: dict | None = None
+    extra_headwords_bw: list[str] = []
+
     for g in ordered_groups:
         for e in g["entries"]:
             if not lane_page and e["page"]:
@@ -612,18 +617,49 @@ def extract_root_summary(
             ft = e["form_tag"]
             if ft and ft not in forms:
                 forms.append(ft)
-            if not chosen_orth_bw and e["raw_itype"] == "1" and e["orth_bw"]:
-                chosen_orth_bw = e["orth_bw"]
+            obw = e["orth_bw"]
+            if obw and len(extra_headwords_bw) < 10 and obw not in extra_headwords_bw:
+                extra_headwords_bw.append(obw)
+            if not chosen_orth_bw and e["raw_itype"] == "1" and obw:
+                chosen_orth_bw = obw
+                form1_len = len(e.get("plain_text", ""))
+            if (
+                not e["raw_itype"]
+                and len(e.get("glosses", [])) >= 2
+                and (
+                    best_noun_entry is None
+                    or len(e.get("plain_text", "")) > len(best_noun_entry.get("plain_text", ""))
+                )
+            ):
+                best_noun_entry = e
             for gl in e["glosses"]:
                 if len(gloss_pieces) < 6 and gl not in gloss_pieces:
                     gloss_pieces.append(gl)
         if not chosen_orth_bw and g["entries"] and g["entries"][0]["orth_bw"]:
             chosen_orth_bw = g["entries"][0]["orth_bw"]
+            form1_len = len(g["entries"][0].get("plain_text", ""))
 
     if chosen_orth_bw:
         clean_bw = clean_perseus_lemma(chosen_orth_bw)
         lemma_ar = perseus_to_arabic(clean_bw)
         lemma_latin, phonetic_keys = perseus_lemma_to_latin(chosen_orth_bw)
+
+    # Also index prominent derived noun/masdar headwords (e.g. kitaAbN -> kitab, baAbN -> bab)
+    sorted_entries = sorted(
+        (e for g in ordered_groups for e in g["entries"] if e.get("orth_bw")),
+        key=lambda e: len(e.get("plain_text", "")),
+        reverse=True,
+    )
+    for e in sorted_entries[:18]:
+        obw = e["orth_bw"]
+        if obw not in extra_headwords_bw:
+            extra_headwords_bw.append(obw)
+
+    for obw in extra_headwords_bw:
+        _, ex_keys = perseus_lemma_to_latin(obw)
+        for ek in ex_keys:
+            if ek not in phonetic_keys and len(phonetic_keys) < 22:
+                phonetic_keys.append(ek)
 
     if not lemma_ar:
         lemma_ar = root_ar
@@ -638,22 +674,36 @@ def extract_root_summary(
             if fk not in phonetic_keys:
                 phonetic_keys.append(fk)
 
-    primary_gloss = "; ".join(gloss_pieces[:4])
-    if len(primary_gloss) > 180:
-        primary_gloss = primary_gloss[:177].rsplit(" ", 1)[0] + "..."
+    # Surface major noun headword gloss (e.g. بَابٌ: A door; a gate) when noun is prominent
+    noun_gloss_str = ""
+    if best_noun_entry and len(best_noun_entry.get("plain_text", "")) > max(250, form1_len):
+        noun_label = best_noun_entry.get("headword_clean_ar") or best_noun_entry.get("headword_ar") or ""
+        noun_bits = "; ".join(best_noun_entry["glosses"][:3])
+        noun_gloss_str = f"{noun_label}: {noun_bits}" if noun_label else noun_bits
 
-    # Build English keyword search bag weighted by frequency across entries + Form I priority
+    verb_gloss_str = "; ".join(gloss_pieces[:4])
+    if noun_gloss_str and verb_gloss_str:
+        primary_gloss = f"{noun_gloss_str} · {verb_gloss_str}"
+    else:
+        primary_gloss = noun_gloss_str or verb_gloss_str
+    if len(primary_gloss) > 190:
+        primary_gloss = primary_gloss[:187].rsplit(" ", 1)[0] + "..."
+
+    # Build English keyword search bag weighted by frequency across entries + Form I / primary noun priority
     en_counts: Counter = Counter()
     for g in ordered_groups:
         for e in g["entries"]:
-            weight = 3 if e["raw_itype"] == "1" else 1
-            for gl in e["glosses"]:
+            is_best_noun = best_noun_entry is not None and e is best_noun_entry
+            weight = 4 if is_best_noun else (3 if e["raw_itype"] == "1" else 1)
+            for idx_gl, gl in enumerate(e["glosses"]):
+                # First 3 glosses of primary noun / Form I get extra precision boost
+                g_weight = weight + (2 if idx_gl < 3 and weight >= 3 else 0)
                 for tok in re.findall(r"[a-zA-Z]{3,}", gl.lower()):
-                    en_counts[tok] += weight
+                    en_counts[tok] += g_weight
                     for syn in _VICTORIAN_SYNONYMS.get(tok, ()):
                         for sub in syn.split():
                             if len(sub) >= 3:
-                                en_counts[sub] += weight
+                                en_counts[sub] += g_weight
     en_words = [w for w, _c in en_counts.most_common(90)]
 
     lisan_page = lisan_blocks[0]["page_start"] if lisan_blocks else ""

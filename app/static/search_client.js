@@ -77,10 +77,9 @@ window.MujamStaticClient = (() => {
             if (c && !pCompacts.includes(c)) pCompacts.push(c);
           });
           const primaryEn = new Set((d.ek || []).slice(0, 18));
-          (d.g || "")
-            .toLowerCase()
-            .match(/[a-z]{3,}/g)
-            ?.forEach((w) => primaryEn.add(w));
+          const headGlossWords = (d.g || "").toLowerCase().match(/[a-z]{3,}/g) || [];
+          const headGlossEn = new Set(headGlossWords.slice(0, 7));
+          headGlossWords.forEach((w) => primaryEn.add(w));
           const allEn = new Set([...(d.ek || []), ...primaryEn]);
 
           const hydrated = {
@@ -101,6 +100,7 @@ window.MujamStaticClient = (() => {
             taj_page: (d.pg && d.pg[2]) || "",
             prominence_score: d.p,
             _pCompacts: pCompacts,
+            _headGlossEn: headGlossEn,
             _primaryEn: primaryEn,
             _allEn: allEn,
             _bwLower: (d.b || "").toLowerCase(),
@@ -300,21 +300,32 @@ window.MujamStaticClient = (() => {
 
     const best = new Map();
     const add = (rawCand, conf, reason) => {
-      const matches = [];
-      if (byRoot.has(rawCand)) matches.push(rawCand);
+      if (byRoot.has(rawCand)) {
+        const doc = byRoot.get(rawCand);
+        const pBonus = Math.min((doc ? doc.prominence_score : 0) / 100, 1) * 0.14;
+        const sc = conf + pBonus;
+        if (!best.has(rawCand) || sc > best.get(rawCand).sc) best.set(rawCand, { sc, reason });
+      }
       if (rawCand.includes("\u0621")) {
         const withAlifHamza = rawCand.replace(/\u0621/g, "\u0623");
-        if (byRoot.has(withAlifHamza) && !matches.includes(withAlifHamza)) matches.push(withAlifHamza);
+        if (byRoot.has(withAlifHamza)) {
+          const doc = byRoot.get(withAlifHamza);
+          const pBonus = Math.min((doc ? doc.prominence_score : 0) / 100, 1) * 0.14;
+          const sc = conf + pBonus;
+          if (!best.has(withAlifHamza) || sc > best.get(withAlifHamza).sc) {
+            best.set(withAlifHamza, { sc, reason });
+          }
+        }
       }
       const nc = normalizeArabic(rawCand);
       for (const kr of normToRoots.get(nc) || []) {
-        if (!matches.includes(kr)) matches.push(kr);
-      }
-      for (const m of matches) {
-        const doc = byRoot.get(m);
-        const pBonus = Math.min((doc ? doc.prominence_score : 0) / 100, 1) * 0.14;
-        const sc = conf + pBonus;
-        if (!best.has(m) || sc > best.get(m).sc) best.set(m, { sc, reason });
+        if (kr === rawCand) continue;
+        const foldedConf = reason === "exact root" ? Math.min(conf, 0.78) : Math.min(conf, 0.84);
+        const doc = byRoot.get(kr);
+        const pBonus = Math.min((doc ? doc.prominence_score : 0) / 100, 1) * 0.1;
+        const sc = foldedConf + pBonus;
+        const why = reason === "exact root" ? "orthographic variant" : reason;
+        if (!best.has(kr) || sc > best.get(kr).sc) best.set(kr, { sc, reason: why });
       }
     };
 
@@ -497,7 +508,14 @@ window.MujamStaticClient = (() => {
     // Latin query
     const enClean = q.toLowerCase().replace(/^to\s+/, "");
     const enTokens = (enClean.match(/[a-z]{3,}/g) || []).filter((t) => !EN_STOPWORDS.has(t));
-    const compact = q.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const compactRaw = q.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const compact = compactRaw
+      .replace(/aa/g, "a")
+      .replace(/ee/g, "i")
+      .replace(/ii/g, "i")
+      .replace(/oo/g, "u")
+      .replace(/uu/g, "u")
+      .replace(/ou/g, "u");
     const rawNoSpace = q.replace(/[-\s]/g, "");
     const isConsonantSkel = CONSONANTS_ONLY_RE.test(rawNoSpace) && !/[aeiou]/i.test(q);
     const waznCands = latinWaznCandidates(compact);
@@ -533,7 +551,8 @@ window.MujamStaticClient = (() => {
 
       if (enTokens.length === 1) {
         const tok0 = enTokens[0];
-        if (d._primaryEn.has(tok0)) best = Math.max(best, 195 + prom);
+        if (d._headGlossEn.has(tok0)) best = Math.max(best, 212 + prom);
+        else if (d._primaryEn.has(tok0)) best = Math.max(best, 195 + prom);
         else if (d._allEn.has(tok0)) best = Math.max(best, 145 + prom * 0.7);
       } else if (enTokens.length >= 2) {
         if (enTokens.every((t) => d._primaryEn.has(t))) best = Math.max(best, 205 + prom);
@@ -548,9 +567,9 @@ window.MujamStaticClient = (() => {
         }
       }
 
-      if (compact.length >= 4 && best < 120) {
+      if (compactRaw.length >= 4 && best < 120) {
         for (const w of d._primaryEn) {
-          if (w.startsWith(compact)) { best = Math.max(best, 108 + prom); break; }
+          if (w.startsWith(compactRaw)) { best = Math.max(best, 108 + prom); break; }
         }
       }
 

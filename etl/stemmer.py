@@ -70,26 +70,34 @@ def guess_roots(
     best: dict[str, tuple[float, str]] = {}
 
     def add(raw_cand: str, conf: float, reason: str) -> None:
-        # Match both exact and normalized forms against known dictionary roots
-        matches: list[str] = []
+        # Exact root letters match at full confidence; folded hamza/alif variants (باب -> بأب)
+        # score lower so true hollow/weak roots (بوب) outrank accidental hamza collisions.
         if raw_cand in known_roots:
-            matches.append(raw_cand)
-        # Restore medial/initial hamza seat when candidate contains standalone ء
+            p_bonus = min(prom.get(raw_cand, 0.0) / 100.0, 1.0) * 0.14
+            score = conf + p_bonus
+            prev = best.get(raw_cand)
+            if prev is None or score > prev[0]:
+                best[raw_cand] = (score, reason)
         if "\u0621" in raw_cand:
             with_alif_hamza = raw_cand.replace("\u0621", "\u0623")
-            if with_alif_hamza in known_roots and with_alif_hamza not in matches:
-                matches.append(with_alif_hamza)
+            if with_alif_hamza in known_roots:
+                p_bonus = min(prom.get(with_alif_hamza, 0.0) / 100.0, 1.0) * 0.14
+                score = conf + p_bonus
+                prev = best.get(with_alif_hamza)
+                if prev is None or score > prev[0]:
+                    best[with_alif_hamza] = (score, reason)
         norm_c = normalize_arabic(raw_cand)
         for kr in norm_to_roots.get(norm_c, ()):
-            if kr not in matches:
-                matches.append(kr)
-        for m in matches:
-            # Blend pattern confidence with prominence tie-breaker (0..0.14)
-            p_bonus = min(prom.get(m, 0.0) / 100.0, 1.0) * 0.14
-            score = conf + p_bonus
-            prev = best.get(m)
+            if kr == raw_cand:
+                continue
+            # If query omitted hamza (e.g. باب vs بأب), keep folded match below hollow/weak candidates
+            folded_conf = min(conf, 0.78) if reason == "exact root" else min(conf, 0.84)
+            p_bonus = min(prom.get(kr, 0.0) / 100.0, 1.0) * 0.10
+            score = folded_conf + p_bonus
+            why = "orthographic variant" if reason == "exact root" else reason
+            prev = best.get(kr)
             if prev is None or score > prev[0]:
-                best[m] = (score, reason)
+                best[kr] = (score, why)
 
     # 0. Exact root match (penalize tiny <20-prominence cross-ref stubs like 'قال' vs 'قول')
     if cleaned in known_roots:

@@ -148,6 +148,8 @@ class LexiconSearchEngine:
 
             # Primary sense keywords: top-ranked 18 en_keywords (weighted by Form I + frequency) + primary_gloss
             top_weighted_en = set(d.get("en_keywords", ())[:18]) | _expand_gloss_words(d.get("primary_gloss", ""))
+            # Head-gloss words (first 7 English tokens of primary_gloss) get precision boost
+            head_gloss_en = _expand_gloss_words(" ".join(re.findall(r"[a-zA-Z]+", d.get("primary_gloss", ""))[:7]))
             all_en = set(d.get("en_keywords", ())) | top_weighted_en
 
             bw_raw = d.get("root_bw", "")
@@ -162,6 +164,7 @@ class LexiconSearchEngine:
                     bw_raw,
                     bw_lower,
                     tuple(p_compacts),
+                    head_gloss_en,
                     top_weighted_en,
                     all_en,
                     d["prominence_score"],
@@ -271,7 +274,16 @@ class LexiconSearchEngine:
     def _search_latin(self, q: str, limit: int) -> dict:
         en_clean = re.sub(r"^to\s+", "", q.lower().strip())
         en_tokens = [t for t in re.findall(r"[a-z]{3,}", en_clean) if t not in _EN_STOPWORDS]
-        compact = re.sub(r"[^a-z0-9]", "", q.lower())
+        compact_raw = re.sub(r"[^a-z0-9]", "", q.lower())
+        # Fold everyday double-vowels (baab -> bab, kitaab -> kitab, salaam -> salam, noor -> nur)
+        compact = (
+            compact_raw.replace("aa", "a")
+            .replace("ee", "i")
+            .replace("ii", "i")
+            .replace("oo", "u")
+            .replace("uu", "u")
+            .replace("ou", "u")
+        )
         raw_nospace = q.replace("-", "").replace(" ", "")
         is_consonant_skeleton = bool(_CONSONANTS_ONLY_RE.match(raw_nospace)) and not re.search(
             r"[aeiou]", q, re.IGNORECASE
@@ -287,6 +299,7 @@ class LexiconSearchEngine:
             bw_raw,
             bw_lower,
             p_compacts,
+            head_gloss_en,
             primary_en,
             all_en,
             prom,
@@ -339,7 +352,13 @@ class LexiconSearchEngine:
             if en_tokens:
                 if len(en_tokens) == 1:
                     tok0 = en_tokens[0]
-                    if tok0 in primary_en:
+                    if tok0 in head_gloss_en:
+                        sc = 212.0 + prom
+                        if sc > best_score:
+                            best_score = sc
+                            match_kind = "english_primary"
+                            match_note = f"Lead English sense ('{tok0}')"
+                    elif tok0 in primary_en:
                         sc = 195.0 + prom
                         if sc > best_score:
                             best_score = sc
@@ -384,9 +403,9 @@ class LexiconSearchEngine:
 
             # 5. English prefix match for >= 4 chars ("forgiv" -> forgive -> غفر)
             if (
-                len(compact) >= 4
+                len(compact_raw) >= 4
                 and best_score < 120.0
-                and any(w.startswith(compact) for w in primary_en)
+                and any(w.startswith(compact_raw) for w in primary_en)
             ):
                 sc = 108.0 + prom
                 if sc > best_score:
@@ -396,7 +415,7 @@ class LexiconSearchEngine:
 
             # 6. Lightweight 1-edit typo/vowel-drop match on phonetic lemma (e.g. "nasra" -> "nasara")
             if len(compact) >= 4 and best_score < 0:
-                for pk in p_compacts[:2]:
+                for pk in p_compacts[:3]:
                     if abs(len(pk) - len(compact)) <= 1 and _within_one_edit(compact, pk):
                         best_score = 80.0 + prom
                         match_kind = "fuzzy_phonetic"

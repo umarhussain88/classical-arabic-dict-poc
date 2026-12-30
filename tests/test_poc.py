@@ -48,6 +48,9 @@ def test_romanized_wazn_search() -> None:
 def test_english_reverse_lookup() -> None:
     assert engine.search("help", limit=3)["results"][0]["root_ar"] == "نصر"
     assert engine.search("write", limit=3)["results"][0]["root_ar"] == "كتب"
+    assert engine.search("door", limit=3)["results"][0]["root_ar"] == "بوب"
+    assert engine.search("baab", limit=3)["results"][0]["root_ar"] == "بوب"
+    assert engine.search("kitaab", limit=3)["results"][0]["root_ar"] == "كتب"
     forgive_top3 = [r["root_ar"] for r in engine.search("forgive", limit=3)["results"]]
     assert "غفر" in forgive_top3
 
@@ -79,6 +82,7 @@ def test_classical_arabic_morphology_benchmark() -> None:
         "جاء": "جيأ",
         "قرآن": "قرأ",
         "قال": "قول",
+        "باب": "بوب",
     }
     top1_hits = 0
     for query, expected_root in golden_queries.items():
@@ -88,7 +92,7 @@ def test_classical_arabic_morphology_benchmark() -> None:
         if got and got[0] == expected_root:
             top1_hits += 1
 
-    assert top1_hits >= 24, f"Expected >= 24/25 Top-1 accuracy, got {top1_hits}/25"
+    assert top1_hits >= 25, f"Expected >= 25/26 Top-1 accuracy, got {top1_hits}/26"
 
 
 def test_api_endpoints_and_security_headers() -> None:
