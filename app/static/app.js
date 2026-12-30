@@ -799,30 +799,42 @@
    * Tokenize Arabic prose into clickable word spans (plus optional search highlighting)
    * so beginners/scholars can tap ANY Arabic word inside Lisān or Tāj to look up its root!
    */
-  function formatClickableArabic(rawText, needle) {
+  function formatClickableArabic(rawText, needle, isTaj = false) {
     let count = 0;
     const safeNeedle = needle ? needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "";
     const hlRe = safeNeedle ? new RegExp(safeNeedle, "g") : null;
 
-    // Split keeping Arabic word tokens separate from spaces/punctuation
-    const parts = String(rawText || "").split(/([\u0621-\u065F\u0670\u0671]{2,})/g);
-    const html = parts
-      .map((tok, idx) => {
-        let esc = escapeHtml(tok);
-        if (hlRe) {
-          esc = esc.replace(hlRe, (m) => {
-            count += 1;
-            return `<mark class="ar-hl">${m}</mark>`;
-          });
-        }
-        // Odd indices are Arabic words matched by the capturing group
-        if (idx % 2 === 1) {
-          return `<span class="ar-word" data-tap-word="${escapeHtml(tok)}">${esc}</span>`;
-        }
-        return esc;
+    const renderSegment = (segText) => {
+      const parts = String(segText || "").split(/([\u0621-\u065F\u0670\u0671]{2,})/g);
+      return parts
+        .map((tok, idx) => {
+          let esc = escapeHtml(tok);
+          if (hlRe) {
+            esc = esc.replace(hlRe, (m) => {
+              count += 1;
+              return `<mark class="ar-hl">${m}</mark>`;
+            });
+          }
+          if (idx % 2 === 1) {
+            return `<span class="ar-word" data-tap-word="${escapeHtml(tok)}">${esc}</span>`;
+          }
+          return esc;
+        })
+        .join("");
+    };
+
+    if (!isTaj) {
+      return { html: renderSegment(rawText), count };
+    }
+
+    // Highlight al-Qāmūs al-Muḥīṭ parenthetical matn inside Tāj al-ʿArūs
+    const parenParts = String(rawText || "").split(/(\([^()]{1,240}\))/g);
+    const html = parenParts
+      .map((chunk, idx) => {
+        const inner = renderSegment(chunk);
+        return idx % 2 === 1 ? `<span class="taj-matn">${inner}</span>` : inner;
       })
       .join("");
-
     return { html, count };
   }
 
@@ -864,12 +876,12 @@
         (blk.paragraphs || [])
           .map((p) => {
             if (p.type === "verse") {
-              const s1 = formatClickableArabic(p.sadr, needle);
-              const s2 = formatClickableArabic(p.ajuz, needle);
+              const s1 = formatClickableArabic(p.sadr, needle, isTaj);
+              const s2 = formatClickableArabic(p.ajuz, needle, isTaj);
               hits += s1.count + s2.count;
               return `<div class="lisan-verse"><span>${s1.html}</span><span>${s2.html}</span></div>`;
             }
-            const pr = formatClickableArabic(p.text, needle);
+            const pr = formatClickableArabic(p.text, needle, isTaj);
             hits += pr.count;
             return `<p class="lisan-para">${pr.html}</p>`;
           })

@@ -165,13 +165,14 @@ window.MujamStaticClient = (() => {
     return [...stems.entries()].sort((a, b) => a[1] - b[1]);
   }
 
-  function analyzeTemplaticStem(stem, conf, add) {
+  function analyzeTemplaticStem(stem, conf, add, hasShadda = false) {
     const n = stem.length;
     if (n === 3 || n === 4) add(stem, conf, "direct stem");
 
     if (n === 2) {
       const [c1, c2] = [stem[0], stem[1]];
-      add(c1 + c2 + c2, conf - 0.04, "geminate (مضعّف)");
+      const gemBoost = hasShadda ? 0.05 : -0.04;
+      add(c1 + c2 + c2, Math.min(0.99, conf + gemBoost), "geminate (مضعّف)");
       add("و" + c1 + c2, conf - 0.06, "assimilated (مثال واوي)");
       add("أ" + c1 + c2, conf - 0.07, "initial hamza");
       add(c1 + "و" + c2, conf - 0.06, "hollow (أجوف واوي)");
@@ -187,13 +188,17 @@ window.MujamStaticClient = (() => {
         add(c1 + "و" + c3, conf - 0.02, "hollow (أجوف واوي)");
         add(c1 + "ي" + c3, conf - 0.02, "hollow (أجوف يائي)");
         add(c1 + "أ" + c3, conf - 0.03, "medial hamza");
+        if (c3 === "ء") {
+          add(c1 + "ي" + "أ", conf - 0.01, "hollow + final hamza");
+          add(c1 + "و" + "أ", conf - 0.01, "hollow + final hamza");
+        }
       }
       if (c3 === "ا" || c3 === "ي" || c3 === "ء") {
         add(c1 + c2 + "ي", conf - 0.02, "defective (ناقص يائي)");
         add(c1 + c2 + "و", conf - 0.02, "defective (ناقص واوي)");
         add(c1 + c2 + "أ", conf - 0.03, "final hamza");
       }
-      if ("يتنا".includes(c1)) analyzeTemplaticStem(stem.slice(1), conf - 0.05, add);
+      if ("يتنا".includes(c1)) analyzeTemplaticStem(stem.slice(1), conf - 0.05, add, hasShadda);
     }
 
     for (const pref of ["است", "يست", "تست", "نست", "مست"]) {
@@ -204,7 +209,7 @@ window.MujamStaticClient = (() => {
           add(rem[0] + "و" + rem[2], conf, "Form X hollow");
           add(rem[0] + "ي" + rem[2], conf, "Form X hollow");
         }
-        analyzeTemplaticStem(rem, conf - 0.01, add);
+        analyzeTemplaticStem(rem, conf - 0.01, add, hasShadda);
       }
     }
 
@@ -212,7 +217,7 @@ window.MujamStaticClient = (() => {
       if (stem.startsWith(pref) && n - pref.length >= 3) {
         const rem = stem.slice(pref.length);
         if (rem.length === 4 && rem[2] === "ا") add(rem[0] + rem[1] + rem[3], conf - 0.01, "Form VII masdar");
-        analyzeTemplaticStem(rem, conf - 0.03, add);
+        analyzeTemplaticStem(rem, conf - 0.03, add, hasShadda);
       }
     }
 
@@ -221,7 +226,7 @@ window.MujamStaticClient = (() => {
         const rem = stem.slice(pref.length);
         if (rem.length === 4 && rem[1] === "ا") add(rem[0] + rem[2] + rem[3], conf - 0.01, "Form VI");
         if (rem.length === 4 && rem[2] === "ي") add(rem[0] + rem[1] + rem[3], conf - 0.01, "Form II masdar");
-        analyzeTemplaticStem(rem, conf - 0.03, add);
+        analyzeTemplaticStem(rem, conf - 0.03, add, hasShadda);
       }
     }
 
@@ -239,14 +244,14 @@ window.MujamStaticClient = (() => {
       if ((rem.startsWith("صط") || rem.startsWith("ضط")) && rem.length >= 3) {
         let rest = rem.slice(2);
         if (rest.length === 3 && rest[1] === "ا") rest = rest[0] + rest[2];
-        analyzeTemplaticStem(rem[0] + rest, conf - 0.01, add);
+        analyzeTemplaticStem(rem[0] + rest, conf - 0.01, add, hasShadda);
       }
       if (rem.startsWith("زد") && rem.length >= 3) {
         let rest = rem.slice(2);
         if (rest.length === 3 && rest[1] === "ا") rest = rest[0] + rest[2];
-        analyzeTemplaticStem("ز" + rest, conf - 0.01, add);
+        analyzeTemplaticStem("ز" + rest, conf - 0.01, add, hasShadda);
       }
-      if (rem.length === 4 && rem[1] === "ت") analyzeTemplaticStem(rem[0] + rem[2] + rem[3], conf - 0.01, add);
+      if (rem.length === 4 && rem[1] === "ت") analyzeTemplaticStem(rem[0] + rem[2] + rem[3], conf - 0.01, add, hasShadda);
       if (rem.length === 5 && rem[1] === "ت" && rem[3] === "ا") {
         add(rem[0] + rem[2] + rem[4], conf - 0.01, "Form VIII masdar");
       }
@@ -261,7 +266,10 @@ window.MujamStaticClient = (() => {
         }
       }
       if ("اوي".includes(stem[2])) add(stem[0] + stem[1] + stem[3], conf - 0.02, "nominal pattern");
-      if ("ايتنم".includes(stem[0])) analyzeTemplaticStem(stem.slice(1), conf - 0.02, add);
+      if ("ايتنم".includes(stem[0])) {
+        if (stem[0] === "م" && stem[1] === "ء") add("أ" + stem[2] + stem[3], conf, "Form IV participle (مُفْعِل <- أ)");
+        analyzeTemplaticStem(stem.slice(1), conf - 0.02, add, hasShadda);
+      }
     }
 
     if (n === 5) {
@@ -286,6 +294,7 @@ window.MujamStaticClient = (() => {
 
   function guessRoots(surfaceQuery, limit = 6) {
     const hasShadda = String(surfaceQuery || "").includes("\u0651");
+    const hasMadda = String(surfaceQuery || "").includes("\u0622");
     const cleaned = cleanRootLetters(surfaceQuery);
     if (!cleaned) return [];
 
@@ -293,31 +302,48 @@ window.MujamStaticClient = (() => {
     const add = (rawCand, conf, reason) => {
       const matches = [];
       if (byRoot.has(rawCand)) matches.push(rawCand);
+      if (rawCand.includes("\u0621")) {
+        const withAlifHamza = rawCand.replace(/\u0621/g, "\u0623");
+        if (byRoot.has(withAlifHamza) && !matches.includes(withAlifHamza)) matches.push(withAlifHamza);
+      }
       const nc = normalizeArabic(rawCand);
       for (const kr of normToRoots.get(nc) || []) {
         if (!matches.includes(kr)) matches.push(kr);
       }
       for (const m of matches) {
         const doc = byRoot.get(m);
-        const pBonus = Math.min((doc ? doc.prominence_score : 0) / 100, 1) * 0.08;
+        const pBonus = Math.min((doc ? doc.prominence_score : 0) / 100, 1) * 0.14;
         const sc = conf + pBonus;
         if (!best.has(m) || sc > best.get(m).sc) best.set(m, { sc, reason });
       }
     };
 
-    add(cleaned, 1.0, "exact root");
+    if (byRoot.has(cleaned)) {
+      const p = byRoot.get(cleaned).prominence_score || 0;
+      add(cleaned, p >= 20 ? 1.0 : 0.8, "exact root");
+    } else {
+      add(cleaned, 1.0, "exact root");
+    }
     const normWord = normalizeArabic(cleaned);
+
+    if (hasMadda && cleaned.includes("آ")) {
+      const idxM = cleaned.indexOf("آ");
+      const before = cleaned.slice(0, idxM);
+      const after = cleaned.slice(idxM + 1);
+      if (before.length === 2 && (after === "ن" || after === "")) add(before + "أ", 0.98, "alif madda");
+      if (!before && after.length >= 2) add("أ" + after.slice(0, 2), 0.96, "initial alif madda");
+    }
 
     for (const st of stripOuterAffixes(normWord)) {
       if (IRREGULAR_MAP[st]) {
-        for (const [rAr, why] of IRREGULAR_MAP[st]) add(rAr, 0.96, why);
+        for (const [rAr, why] of IRREGULAR_MAP[st]) add(rAr, 1.05, why);
       }
     }
 
     for (const [stem, pen] of generateStems(normWord)) {
       const baseConf = Math.max(0.45, 0.92 - pen);
       if (hasShadda && stem.length === 2) add(stem + stem[1], Math.min(1, baseConf + 0.06), "geminate (مضعّف)");
-      analyzeTemplaticStem(stem, baseConf, add);
+      analyzeTemplaticStem(stem, baseConf, add, hasShadda);
     }
 
     return [...best.entries()]
@@ -444,8 +470,8 @@ window.MujamStaticClient = (() => {
             reason: c.reason,
             confidence: c.confidence,
           });
-          const tier = c.reason === "exact root" ? 220 : 185 - idx * 8;
-          scored.set(c.root_ar, tier + c.confidence * 25 + doc.prominence_score * 0.25);
+          const tier = c.reason === "exact root" && doc.prominence_score >= 20 ? 225 : 198 - idx * 14;
+          scored.set(c.root_ar, tier + c.confidence * 25 + doc.prominence_score * 0.22);
         });
         for (const d of docs) {
           if (!scored.has(d.root_ar) && (d.root_ar.startsWith(letters) || d.root_norm.startsWith(normQ))) {

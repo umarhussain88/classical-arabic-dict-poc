@@ -74,6 +74,11 @@ def test_classical_arabic_morphology_benchmark() -> None:
         "تفسير": "فسر",
         "استغفار": "غفر",
         "ميزان": "وزن",
+        "المؤمنون": "أمن",
+        "يستعدّون": "عدد",
+        "جاء": "جيأ",
+        "قرآن": "قرأ",
+        "قال": "قول",
     }
     top1_hits = 0
     for query, expected_root in golden_queries.items():
@@ -83,7 +88,7 @@ def test_classical_arabic_morphology_benchmark() -> None:
         if got and got[0] == expected_root:
             top1_hits += 1
 
-    assert top1_hits >= 19, f"Expected >= 19/20 Top-1 accuracy, got {top1_hits}/20"
+    assert top1_hits >= 24, f"Expected >= 24/25 Top-1 accuracy, got {top1_hits}/25"
 
 
 def test_api_endpoints_and_security_headers() -> None:
@@ -104,6 +109,7 @@ def test_api_endpoints_and_security_headers() -> None:
     assert len(body["lane_groups"]) >= 1
     assert len(body["lisan_entries"]) >= 1
     assert len(body["taj_entries"]) >= 1
-    assert "archive.org" in body["pdf_links"]["lane"]["pdf_url"]
-    assert "archive.org" in body["pdf_links"]["lisan"]["pdf_url"]
-    assert "archive.org" in body["pdf_links"]["taj"]["pdf_url"]
+    assert "archive.org/details/" in body["pdf_links"]["lane"]["pdf_url"]
+    assert "/mode/1up" in body["pdf_links"]["lane"]["pdf_url"]
+    assert "archive.org/details/" in body["pdf_links"]["lisan"]["pdf_url"]
+    assert "archive.org/details/" in body["pdf_links"]["taj"]["pdf_url"]

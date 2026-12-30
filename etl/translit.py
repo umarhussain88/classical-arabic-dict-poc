@@ -248,11 +248,11 @@ def perseus_lemma_to_latin(raw_orth: str) -> tuple[str, list[str]]:
     if not s:
         return "", []
 
-    # Normalize hamza seats BEFORE long-vowel aA -> ā so na$aA^a becomes nashaʾa (not nashā^a)
+    # Normalize hamza seats BEFORE long-vowel aA -> ā so waA^a / na$aA^a become waʾa / nashaʾa
     s = s.replace("aA='", "āʾ").replace("A='", "āʾ")
     s = s.replace("A^a", "ʾa").replace("A^u", "ʾu").replace("A^i", "ʾi").replace("A^o", "ʾ")
     s = s.replace("A_i", "i").replace("A@", "a").replace("A^", "ʾ").replace("A_", "")
-    s = s.replace("y^", "ʾ").replace("w^", "ʾ")
+    s = s.replace("y^", "ʾ").replace("w^", "ʾ").replace("~^", "~ʾ").replace("^", "ʾ")
     s = s.replace("aAo", "ā").replace("aA=", "ā").replace("A=", "ā").replace("aA", "ā")
     s = s.replace("iy~", "iyy").replace("iY~", "iyy").replace("iY", "ī").replace("iy", "ī")
     s = s.replace("uw", "ū").replace("aY", "ā").replace("`", "ā")

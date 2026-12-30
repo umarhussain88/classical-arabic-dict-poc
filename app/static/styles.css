@@ -446,8 +446,14 @@ body:not(.state-home) .hero-wordmark {
   border-top: 1px dashed var(--border);
 }
 
+@media (max-width: 520px) {
+  .keypad-extra-row {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
 .kp-key-extra {
-  min-height: 40px;
+  min-height: 44px;
   background: var(--surface-muted);
 }
 
@@ -1242,6 +1248,12 @@ body:not(.state-home) .home-examples {
 
 .ar-word:hover {
   background: var(--rubric-bg);
+}
+
+/* Original al-Qāmūs al-Muḥīṭ matn quoted inside Tāj al-ʿArūs */
+.taj-matn {
+  color: var(--rubric);
+  font-weight: 700;
 }
 
 .lisan-verse {

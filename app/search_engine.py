@@ -239,9 +239,13 @@ class LexiconSearchEngine:
                         "confidence": cand.confidence,
                     }
                 )
-                tier = 220.0 if cand.reason == "exact root" else (185.0 - idx * 8.0)
+                tier = (
+                    225.0
+                    if (cand.reason == "exact root" and doc["prominence_score"] >= 20.0)
+                    else (198.0 - idx * 14.0)
+                )
                 scored[cand.root_ar] = (
-                    tier + cand.confidence * 25.0 + doc["prominence_score"] * 0.25,
+                    tier + cand.confidence * 25.0 + doc["prominence_score"] * 0.22,
                     "morphology" if cand.reason != "exact root" else "exact_root",
                     cand.reason,
                 )
