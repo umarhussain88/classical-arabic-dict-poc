@@ -423,7 +423,7 @@
     const issueBody = encodeURIComponent(
       `Root: ${radicals} (${s.root_bw})\nLane: ${s.lane_page || "N/A"}\nLisān: ${s.lisan_page || "N/A"}\nTāj: ${s.taj_page || "N/A"}\n\nDetails:\n`
     );
-    reportIssueLink.href = `https://github.com/umarhussain/classical-arabic-dict/issues/new?title=${issueTitle}&body=${issueBody}`;
+    reportIssueLink.href = `https://github.com/umarhussain88/classical-arabic-dict-poc/issues/new?title=${issueTitle}&body=${issueBody}`;
 
     renderLanePane(payload);
     renderArabicPane(payload, arHighlightInput.value);
