@@ -1230,8 +1230,6 @@ body:not(.state-home) .home-examples {
 .ar-inline {
   font-size: 1.24rem;
   color: var(--rubric);
-  padding: 0 0.12rem;
-  white-space: nowrap;
   cursor: pointer;
   border-radius: 3px;
 }
@@ -1244,9 +1242,6 @@ body:not(.state-home) .home-examples {
   font-style: italic;
   font-weight: 500;
   color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: var(--border);
-  text-underline-offset: 3px;
 }
 
 .page-chip {

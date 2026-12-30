@@ -501,6 +501,18 @@ def _render_lane_node_html(ef: ET.Element, start_page: str) -> tuple[str, str, l
     walk(ef, skip_lead_form=True)
 
     full_html = re.sub(r"\s{2,}", " ", "".join(html_parts)).strip(" ,")
+    # Merge adjacent RTL Arabic spans split across XML line breaks so multi-word phrases
+    # and two-hemistich verses stay in proper right-to-left reading order inside LTR prose.
+    adj_bdi_re = re.compile(
+        r'<bdi class="ar-inline" lang="ar" dir="rtl">([^<]+)</bdi>\s+'
+        r'<bdi class="ar-inline" lang="ar" dir="rtl">([^<]+)</bdi>'
+    )
+    while adj_bdi_re.search(full_html):
+        full_html = adj_bdi_re.sub(
+            r'<bdi class="ar-inline" lang="ar" dir="rtl">\1 \2</bdi>',
+            full_html,
+        )
+    full_html = re.sub(r"</bdi>\s+([,.;:!?])", r"</bdi>\1", full_html)
     full_text = re.sub(r"\s{2,}", " ", "".join(text_parts)).strip()
     return full_html, full_text, pages
 
