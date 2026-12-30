@@ -65,24 +65,14 @@
           type="button"
           id="keypad-toggle"
           class="keypad-btn"
+          aria-haspopup="dialog"
           aria-expanded="false"
-          title="Tap Arabic letters (beginner & mobile friendly)"
+          title="Open typable Arabic keyboard & root finder (Cmd+K / Ctrl+K)"
         >
           <span lang="ar" dir="rtl">أ ب ت</span>
+          <kbd id="modal-shortcut-badge" class="kp-kbd">⌘K</kbd>
         </button>
-        <kbd id="search-kbd" class="search-kbd" title="Press / or Cmd+K">/</kbd>
-      </div>
-
-      <!-- Collapsible Mobile-Friendly Alphabetical Arabic Tap Pad -->
-      <div id="arabic-keypad" class="arabic-keypad hidden" role="region" aria-label="Arabic letter pad">
-        <div class="keypad-header">
-          <span class="keypad-hint">Tap letters in root or word order — each key shows its sound</span>
-          <div class="keypad-actions">
-            <button type="button" id="kp-backspace" class="kp-util-btn" title="Delete last letter">⌫ Back</button>
-            <button type="button" id="kp-clear" class="kp-util-btn" title="Clear input">Clear</button>
-          </div>
-        </div>
-        <div id="keypad-grid" class="keypad-grid" dir="rtl"></div>
+        <kbd id="search-kbd" class="search-kbd" title="Press / to focus search">/</kbd>
       </div>
 
       <div id="home-examples" class="home-examples">
@@ -97,7 +87,7 @@
         <span class="dot">·</span>
         <button type="button" class="example-link" data-sample="forgive">forgive</button>
         <span class="dot">·</span>
-        <button type="button" id="home-open-keypad" class="example-link">Browse Arabic letters (<span lang="ar">أ ب ت</span>)</button>
+        <button type="button" id="home-open-keypad" class="example-link">Arabic keyboard (<span lang="ar">أ ب ت</span> · <span id="home-shortcut-hint">⌘K</span>)</button>
       </div>
 
       <div id="disambiguation-bar" class="disambiguation-bar hidden" aria-live="polite"></div>
@@ -184,6 +174,41 @@
       </div>
     </section>
   </main>
+
+  <!-- Typable Arabic Keyboard & Root Finder Pop-up (Cmd+K / Ctrl+K) -->
+  <div id="arabic-modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="kp-modal-title">
+    <div id="arabic-keypad" class="arabic-modal">
+      <div class="modal-top">
+        <div class="modal-title-group">
+          <h2 id="kp-modal-title" class="modal-title">Arabic Root Keyboard</h2>
+          <span class="modal-sub">Type English keys (<code>s</code>=س, <code>sh</code>=ش, <code>S</code>=ص, <code>H</code>=ح, <code>3</code>=ع) or tap letters</span>
+        </div>
+        <button type="button" id="kp-close" class="kp-util-btn" aria-label="Close popup">Esc</button>
+      </div>
+
+      <div class="modal-input-row">
+        <input
+          id="kp-type-input"
+          type="text"
+          dir="rtl"
+          lang="ar"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="60"
+          placeholder="اكتب هنا أو اضغط على الحروف..."
+          aria-label="Typable Arabic phonetic input"
+        />
+        <div class="keypad-actions">
+          <button type="button" id="kp-backspace" class="kp-util-btn" title="Delete last letter">⌫</button>
+          <button type="button" id="kp-clear" class="kp-util-btn" title="Clear">Clear</button>
+        </div>
+      </div>
+
+      <div id="keypad-grid" class="keypad-grid" dir="rtl"></div>
+
+      <div id="kp-results" class="kp-results" aria-live="polite"></div>
+    </div>
+  </div>
 
   <script src="/static/search_client.js"></script>
   <script src="/static/app.js"></script>

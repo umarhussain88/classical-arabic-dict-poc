@@ -6,7 +6,12 @@
   const searchInput = document.getElementById("search-input");
   const keypadToggle = document.getElementById("keypad-toggle");
   const homeOpenKeypad = document.getElementById("home-open-keypad");
-  const arabicKeypad = document.getElementById("arabic-keypad");
+  const modalBackdrop = document.getElementById("arabic-modal-backdrop");
+  const kpCloseBtn = document.getElementById("kp-close");
+  const kpTypeInput = document.getElementById("kp-type-input");
+  const kpResults = document.getElementById("kp-results");
+  const modalShortcutBadge = document.getElementById("modal-shortcut-badge");
+  const homeShortcutHint = document.getElementById("home-shortcut-hint");
   const keypadGrid = document.getElementById("keypad-grid");
   const kpBackspace = document.getElementById("kp-backspace");
   const kpClear = document.getElementById("kp-clear");
@@ -38,14 +43,14 @@
   const backBtn = document.getElementById("back-to-results");
   const brandLink = document.getElementById("brand-link");
 
-  // Beginner-friendly Alphabetical Arabic Tap Pad (أ ب ت order + phonetic hints)
+  // Beginner-friendly Alphabetical Arabic Tap Pad (أ ب ت order + keyboard shortcut hint)
   const ARABIC_KEYS = [
-    ["أ", "ʾ / a"],
+    ["أ", "a"],
     ["ب", "b"],
     ["ت", "t"],
     ["ث", "th"],
     ["ج", "j"],
-    ["ح", "ḥ"],
+    ["ح", "H"],
     ["خ", "kh"],
     ["د", "d"],
     ["ذ", "dh"],
@@ -53,12 +58,12 @@
     ["ز", "z"],
     ["س", "s"],
     ["ش", "sh"],
-    ["ص", "ṣ"],
-    ["ض", "ḍ"],
-    ["ط", "ṭ"],
-    ["ظ", "ẓ"],
-    ["ع", "ʿ"],
-    ["غ", "gh"],
+    ["ص", "S"],
+    ["ض", "D"],
+    ["ط", "T"],
+    ["ظ", "Z"],
+    ["ع", "3 / E"],
+    ["غ", "g / gh"],
     ["ف", "f"],
     ["ق", "q"],
     ["ك", "k"],
@@ -66,9 +71,54 @@
     ["م", "m"],
     ["ن", "n"],
     ["ه", "h"],
-    ["و", "w / ū"],
-    ["ي", "y / ī"],
+    ["و", "w / u"],
+    ["ي", "y / i"],
   ];
+
+  // Typable Latin -> Arabic key map inside the Cmd+K / Ctrl+K popup
+  const LATIN_KEY_TO_AR = {
+    a: "أ",
+    A: "أ",
+    b: "ب",
+    t: "ت",
+    v: "ث",
+    j: "ج",
+    H: "ح",
+    x: "خ",
+    d: "د",
+    "*": "ذ",
+    r: "ر",
+    z: "ز",
+    s: "س",
+    $: "ش",
+    S: "ص",
+    D: "ض",
+    T: "ط",
+    Z: "ظ",
+    3: "ع",
+    E: "ع",
+    g: "غ",
+    f: "ف",
+    q: "ق",
+    k: "ك",
+    l: "ل",
+    m: "م",
+    n: "ن",
+    h: "ه",
+    w: "و",
+    u: "و",
+    y: "ي",
+    i: "ي",
+    "'": "ء",
+  };
+
+  const DIGRAPH_H_UPGRADE = {
+    س: "ش", // s + h -> sh (ش)
+    ت: "ث", // t + h -> th (ث)
+    ك: "خ", // k + h -> kh (خ)
+    د: "ذ", // d + h -> dh (ذ)
+    غ: "غ", // g + h -> gh (غ, keep غ without appending ه)
+  };
 
   // Classical Arabic Awzān (patterns taught in Ṣarf, replacing Western Form I–XII labels)
   const WAZN_MAP = {
@@ -120,7 +170,16 @@
   let scholarMode = false;
   let drawerManualOpen = false;
   let keypadOpen = false;
+  let kpResultsList = [];
+  let kpSelectedIdx = 0;
+  let kpLastChar = "";
+  let kpLastWasG = false;
   let useStaticClient = false;
+
+  const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "");
+  const shortcutLabel = isMac ? "⌘K" : "Ctrl+K";
+  if (modalShortcutBadge) modalShortcutBadge.textContent = shortcutLabel;
+  if (homeShortcutHint) homeShortcutHint.textContent = shortcutLabel;
 
   // Auto-detect static bundle mode (GitHub Pages / Cloudflare Pages) vs FastAPI backend
   if (window.MujamStaticClient) {
@@ -179,7 +238,7 @@
     }
   }
 
-  // Build mobile-friendly Arabic Alphabet Keypad
+  // Build mobile-friendly + typable Arabic Alphabet Modal
   function initArabicKeypad() {
     keypadGrid.innerHTML = ARABIC_KEYS.map(
       ([ar, lat]) => `
@@ -191,10 +250,67 @@
   }
   initArabicKeypad();
 
+  function flashKeypadChar(arChar) {
+    const btn = keypadGrid.querySelector(`[data-kp-char="${arChar}"]`);
+    if (!btn) return;
+    btn.classList.add("flash");
+    setTimeout(() => btn.classList.remove("flash"), 160);
+  }
+
   function setKeypadOpen(open) {
     keypadOpen = Boolean(open);
-    arabicKeypad.classList.toggle("hidden", !keypadOpen);
+    modalBackdrop.classList.toggle("hidden", !keypadOpen);
     keypadToggle.setAttribute("aria-expanded", keypadOpen ? "true" : "false");
+    if (keypadOpen) {
+      kpLastChar = "";
+      kpLastWasG = false;
+      if (/[\u0600-\u06FF]/.test(searchInput.value)) {
+        kpTypeInput.value = searchInput.value;
+      }
+      kpTypeInput.focus();
+      runModalSearch(kpTypeInput.value);
+    }
+  }
+
+  async function runModalSearch(rawQ) {
+    const q = (rawQ || "").trim();
+    searchInput.value = rawQ;
+    if (!q) {
+      kpResultsList = [];
+      kpResults.innerHTML = "";
+      return;
+    }
+
+    let data;
+    if (useStaticClient && window.MujamStaticClient) {
+      data = window.MujamStaticClient.search(q, 8);
+    } else {
+      const resp = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=8`);
+      if (!resp.ok) return;
+      data = await resp.json();
+    }
+
+    kpResultsList = data.results || [];
+    kpSelectedIdx = 0;
+
+    if (!kpResultsList.length) {
+      kpResults.innerHTML = `<div class="empty-state">No roots matched «${escapeHtml(q)}» yet — keep typing or clear a letter.</div>`;
+      return;
+    }
+
+    kpResults.innerHTML = kpResultsList
+      .map(
+        (r, idx) => `
+        <button type="button" class="kp-res-row ${idx === kpSelectedIdx ? "selected" : ""}" data-open-root="${escapeHtml(r.root_ar)}">
+          <div class="kp-res-left">
+            <span class="ar-radicals" lang="ar" dir="rtl">${escapeHtml(formatRadicals(r.root_ar))}</span>
+            ${r.lemma_ar && r.lemma_ar !== r.root_ar ? `<span class="ar-lemma" lang="ar" dir="rtl">${escapeHtml(r.lemma_ar)}</span>` : ""}
+            <span class="lat-lemma">${escapeHtml(r.lemma_latin || "")}</span>
+          </div>
+          <span class="kp-res-gloss">${escapeHtml(cleanGlossText(r.primary_gloss || ""))}</span>
+        </button>`
+      )
+      .join("");
   }
 
   keypadToggle.addEventListener("click", () => {
@@ -207,16 +323,91 @@
     });
   }
 
+  kpCloseBtn.addEventListener("click", () => setKeypadOpen(false));
+  modalBackdrop.addEventListener("click", (ev) => {
+    if (ev.target === modalBackdrop) setKeypadOpen(false);
+  });
+
   kpBackspace.addEventListener("click", () => {
-    const chars = Array.from(searchInput.value);
+    const chars = Array.from(kpTypeInput.value);
     chars.pop();
-    searchInput.value = chars.join("");
-    runSearch(searchInput.value);
+    kpTypeInput.value = chars.join("");
+    kpLastChar = "";
+    kpLastWasG = false;
+    runModalSearch(kpTypeInput.value);
   });
 
   kpClear.addEventListener("click", () => {
-    searchInput.value = "";
-    runSearch("");
+    kpTypeInput.value = "";
+    kpLastChar = "";
+    kpLastWasG = false;
+    runModalSearch("");
+    kpTypeInput.focus();
+  });
+
+  // Phonetic Latin -> Arabic typing inside the modal input
+  kpTypeInput.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      setKeypadOpen(false);
+      return;
+    }
+    if (ev.key === "ArrowDown" && kpResultsList.length) {
+      ev.preventDefault();
+      kpSelectedIdx = Math.min(kpResultsList.length - 1, kpSelectedIdx + 1);
+      kpResults.querySelectorAll(".kp-res-row").forEach((el, idx) => el.classList.toggle("selected", idx === kpSelectedIdx));
+      return;
+    }
+    if (ev.key === "ArrowUp" && kpResultsList.length) {
+      ev.preventDefault();
+      kpSelectedIdx = Math.max(0, kpSelectedIdx - 1);
+      kpResults.querySelectorAll(".kp-res-row").forEach((el, idx) => el.classList.toggle("selected", idx === kpSelectedIdx));
+      return;
+    }
+    if (ev.key === "Enter" && kpResultsList.length) {
+      ev.preventDefault();
+      const chosen = kpResultsList[kpSelectedIdx] || kpResultsList[0];
+      if (chosen) openRoot(chosen.root_ar, true);
+      return;
+    }
+
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+
+    if (ev.key === "Backspace") {
+      kpLastChar = "";
+      kpLastWasG = false;
+      return;
+    }
+
+    if (ev.key.length === 1 && LATIN_KEY_TO_AR[ev.key]) {
+      ev.preventDefault();
+      const ch = ev.key;
+      let val = kpTypeInput.value;
+
+      // Digraph upgrade: sh->ش, th->ث, kh->خ, dh->ذ, gh->غ
+      if (ch === "h" && DIGRAPH_H_UPGRADE[kpLastChar] && (kpLastChar !== "غ" || kpLastWasG)) {
+        const upgraded = DIGRAPH_H_UPGRADE[kpLastChar];
+        const chars = Array.from(val);
+        chars[chars.length - 1] = upgraded;
+        val = chars.join("");
+        kpLastChar = upgraded;
+        kpLastWasG = false;
+        flashKeypadChar(upgraded);
+      } else {
+        const mapped = LATIN_KEY_TO_AR[ch];
+        val += mapped;
+        kpLastChar = mapped;
+        kpLastWasG = ch === "g";
+        flashKeypadChar(mapped);
+      }
+
+      kpTypeInput.value = val;
+      runModalSearch(val);
+    }
+  });
+
+  kpTypeInput.addEventListener("input", () => {
+    runModalSearch(kpTypeInput.value);
   });
 
   // Theme & Scholar Mode
@@ -711,8 +902,12 @@
     const kpBtn = ev.target.closest("[data-kp-char]");
     if (kpBtn) {
       ev.preventDefault();
-      searchInput.value += kpBtn.dataset.kpChar;
-      runSearch(searchInput.value);
+      const ar = kpBtn.dataset.kpChar;
+      kpTypeInput.value += ar;
+      kpLastChar = ar;
+      kpLastWasG = false;
+      flashKeypadChar(ar);
+      runModalSearch(kpTypeInput.value);
       return;
     }
 
@@ -845,12 +1040,16 @@
   document.addEventListener("keydown", (ev) => {
     if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") {
       ev.preventDefault();
-      searchInput.focus();
-      searchInput.select();
+      setKeypadOpen(!keypadOpen);
+    } else if (ev.key === "Escape" && keypadOpen) {
+      ev.preventDefault();
+      setKeypadOpen(false);
     } else if (
       ev.key === "/" &&
+      !keypadOpen &&
       document.activeElement !== searchInput &&
-      document.activeElement !== arHighlightInput
+      document.activeElement !== arHighlightInput &&
+      document.activeElement !== kpTypeInput
     ) {
       ev.preventDefault();
       searchInput.focus();
