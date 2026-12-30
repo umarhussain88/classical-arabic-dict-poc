@@ -352,6 +352,65 @@ window.MujamStaticClient = (() => {
     return true;
   }
 
+  function latinWaznCandidates(compact) {
+    if (compact.length < 5) return [];
+    const out = [];
+    const seen = new Set();
+
+    const push = (stem, label) => {
+      if (stem.length >= 3 && !seen.has(stem)) {
+        seen.add(stem);
+        out.push([stem, label]);
+      }
+      const cons = stem.replace(/[aeiou]/g, "");
+      if (cons.length >= 3 && !seen.has(cons)) {
+        seen.add(cons);
+        out.push([cons, label]);
+      }
+    };
+
+    const formXPrefs = [
+      ["musta", "wazn مُسْتَفْعِل"],
+      ["must", "wazn مُسْتَفْعِل"],
+      ["yast", "wazn يَسْتَفْعِل"],
+      ["tast", "wazn تَسْتَفْعِل"],
+      ["nast", "wazn نَسْتَفْعِل"],
+      ["ista", "wazn اسْتَفْعَلَ"],
+      ["ist", "wazn اسْتَفْعَلَ"],
+    ];
+    for (const [pref, lbl] of formXPrefs) {
+      if (compact.startsWith(pref) && compact.length - pref.length >= 3) {
+        const rem = compact.slice(pref.length);
+        push(rem, lbl);
+        if (rem.startsWith("a") && rem.length >= 4) push(rem.slice(1), lbl);
+      }
+    }
+
+    const otherPrefs = [
+      ["muta", "wazn مُتَفَعِّل"],
+      ["yata", "wazn يَتَفَعَّلُ"],
+      ["in", "wazn انْفَعَلَ"],
+      ["if", "wazn افْتَعَلَ"],
+      ["ta", "wazn تَفَعَّلَ / تَفَاعَلَ"],
+      ["mu", "wazn مُفَعِّل / مُفَاعِل"],
+      ["ma", "wazn مَفْعُول / مَفْعَل"],
+      ["ya", "wazn يَفْعَلُ"],
+      ["a", "wazn أَفْعَلَ"],
+    ];
+    for (const [pref, lbl] of otherPrefs) {
+      if (compact.startsWith(pref) && compact.length - pref.length >= 3) {
+        const rem = compact.slice(pref.length);
+        push(rem, lbl);
+        if (pref === "if" || compact.startsWith("i") || compact.startsWith("mu") || compact.startsWith("ya")) {
+          const core = compact.startsWith("mu") || compact.startsWith("ya") ? compact.slice(2) : compact.slice(1);
+          const m = core.match(/^([bcdfghjklmnpqrstvwxyz]{1,2})[aeiou]?t(.{3,})$/);
+          if (m) push(m[1] + m[2], "wazn افْتَعَلَ");
+        }
+      }
+    }
+    return out;
+  }
+
   function search(query, limit = 14) {
     const t0 = performance.now();
     const q = String(query || "").trim().slice(0, 120);
@@ -415,6 +474,7 @@ window.MujamStaticClient = (() => {
     const compact = q.toLowerCase().replace(/[^a-z0-9]/g, "");
     const rawNoSpace = q.replace(/[-\s]/g, "");
     const isConsonantSkel = CONSONANTS_ONLY_RE.test(rawNoSpace) && !/[aeiou]/i.test(q);
+    const waznCands = latinWaznCandidates(compact);
 
     const scored = [];
     for (const d of docs) {
@@ -427,6 +487,22 @@ window.MujamStaticClient = (() => {
       if (compact.length >= 4 && d._pCompacts.includes(compact)) {
         const sc = 235 + prom + (d._hasRealLemma ? 6 : 0);
         if (sc > best) best = sc;
+      }
+
+      if (waznCands.length && best < 210) {
+        const bwCons = d._bwLower.replace(/[aeiou]/g, "");
+        for (const [wStem] of waznCands) {
+          if (d._pCompacts.includes(wStem) || (wStem.length >= 3 && wStem === bwCons)) {
+            best = Math.max(best, 212 + prom + (d._hasRealLemma ? 6 : 0));
+            break;
+          } else if (
+            wStem.length >= 3 &&
+            d._pCompacts.slice(0, 2).some((pk) => pk.replace(/[aeiou]/g, "") === wStem)
+          ) {
+            best = Math.max(best, 188 + prom + (d._hasRealLemma ? 6 : 0));
+            break;
+          }
+        }
       }
 
       if (enTokens.length === 1) {

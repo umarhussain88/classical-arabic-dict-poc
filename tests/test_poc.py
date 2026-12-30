@@ -37,6 +37,14 @@ def test_phonetic_prefix_and_prominence_ranking() -> None:
     assert res_nasara["results"][0]["root_ar"] == "نصر"
 
 
+def test_romanized_wazn_search() -> None:
+    assert engine.search("istdaraba", limit=3)["results"][0]["root_ar"] == "ضرب"
+    assert engine.search("ifdaraba", limit=3)["results"][0]["root_ar"] == "ضرب"
+    assert engine.search("istaghfara", limit=3)["results"][0]["root_ar"] == "غفر"
+    assert engine.search("maktub", limit=3)["results"][0]["root_ar"] == "كتب"
+    assert engine.search("inkasara", limit=3)["results"][0]["root_ar"] == "كسر"
+
+
 def test_english_reverse_lookup() -> None:
     assert engine.search("help", limit=3)["results"][0]["root_ar"] == "نصر"
     assert engine.search("write", limit=3)["results"][0]["root_ar"] == "كتب"

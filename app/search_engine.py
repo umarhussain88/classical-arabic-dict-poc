@@ -29,6 +29,77 @@ _EN_STOPWORDS = {
 }
 
 
+def _latin_wazn_candidates(compact: str) -> list[tuple[str, str]]:
+    """Extract plausible base verb/consonant skeletons from Romanized Arabic awzān.
+
+    Examples:
+        istdaraba  -> [('daraba', 'wazn استـ'), ('drb', 'wazn استـ')]
+        ifdaraba   -> [('daraba', 'wazn افتـ'), ('drb', 'wazn افتـ')]
+        istaghfara -> [('aghfara', ...), ('ghfara', ...), ('ghfr', ...)]
+        maktub     -> [('ktb', 'wazn مفعول')]
+        iktataba   -> [('kataba', 'wazn افتعل'), ('ktb', 'wazn افتعل')]
+    """
+    if len(compact) < 5:
+        return []
+    out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+
+    def push(stem: str, label: str) -> None:
+        if len(stem) >= 3 and stem not in seen:
+            seen.add(stem)
+            out.append((stem, label))
+        # Also push vowel-stripped consonant skeleton (e.g. maktub -> ktb, daraba -> drb)
+        cons = re.sub(r"[aeiou]", "", stem)
+        if len(cons) >= 3 and cons not in seen:
+            seen.add(cons)
+            out.append((cons, label))
+
+    # Form X & active/imperfect variants: ista-/ist-/yast-/tast-/nast-/musta-/must-
+    for pref, lbl in (
+        ("musta", "wazn مُسْتَفْعِل"),
+        ("must", "wazn مُسْتَفْعِل"),
+        ("yast", "wazn يَسْتَفْعِل"),
+        ("tast", "wazn تَسْتَفْعِل"),
+        ("nast", "wazn نَسْتَفْعِل"),
+        ("ista", "wazn اسْتَفْعَلَ"),
+        ("ist", "wazn اسْتَفْعَلَ"),
+    ):
+        if compact.startswith(pref) and len(compact) - len(pref) >= 3:
+            rem = compact[len(pref) :]
+            push(rem, lbl)
+            if rem.startswith("a") and len(rem) >= 4:
+                push(rem[1:], lbl)
+
+    # Form VII / V / VI / II / III / participles
+    for pref, lbl in (
+        ("muta", "wazn مُتَفَعِّل"),
+        ("yata", "wazn يَتَفَعَّلُ"),
+        ("in", "wazn انْفَعَلَ"),
+        ("if", "wazn افْتَعَلَ"),
+        ("ta", "wazn تَفَعَّلَ / تَفَاعَلَ"),
+        ("mu", "wazn مُفَعِّل / مُفَاعِل"),
+        ("ma", "wazn مَفْعُول / مَفْعَل"),
+        ("ya", "wazn يَفْعَلُ"),
+        ("a", "wazn أَفْعَلَ"),
+    ):
+        if compact.startswith(pref) and len(compact) - len(pref) >= 3:
+            rem = compact[len(pref) :]
+            push(rem, lbl)
+            # Form VIII -t- infix after first radical (iktataba -> kataba, ifta'ala -> fa'ala)
+            if pref in ("if", "a", "mu", "ya", "i") or compact.startswith("i"):
+                m_t = re.match(r"^([bcdfghjklmnpqrstvwxyz]+?)[aeiou]?t([aeiou].+)$", rem)
+                if m_t:
+                    push(m_t.group(1) + m_t.group(2), "wazn افْتَعَلَ")
+                # Check direct i + C1 + t + rest on full compact (e.g. iktataba -> C1=k, rest=ataba)
+                if compact.startswith(("i", "mu", "ya")):
+                    core = compact[2:] if compact.startswith(("mu", "ya")) else compact[1:]
+                    m_inf = re.match(r"^([bcdfghjklmnpqrstvwxyz]{1,2})[aeiou]?t(.{3,})$", core)
+                    if m_inf:
+                        push(m_inf.group(1) + m_inf.group(2), "wazn افْتَعَلَ")
+
+    return out
+
+
 def _expand_gloss_words(gloss_text: str) -> set[str]:
     words: set[str] = set()
     for tok in re.findall(r"[a-zA-Z]{3,}", gloss_text.lower()):
@@ -201,6 +272,7 @@ class LexiconSearchEngine:
         is_consonant_skeleton = bool(_CONSONANTS_ONLY_RE.match(raw_nospace)) and not re.search(
             r"[aeiou]", q, re.IGNORECASE
         )
+        wazn_cands = _latin_wazn_candidates(compact) if len(compact) >= 5 else []
 
         scored: list[tuple[float, dict, str, str]] = []
 
@@ -237,6 +309,27 @@ class LexiconSearchEngine:
                     best_score = sc
                     match_kind = "phonetic_exact"
                     match_note = f"Phonetic match ({d['lemma_latin']})"
+
+            # 2b. Romanized derived wazn lookup (e.g. istdaraba, ifdaraba, istaghfara, maktub)
+            if wazn_cands and best_score < 210.0:
+                for w_stem, w_label in wazn_cands:
+                    if w_stem in p_compacts or (len(w_stem) >= 3 and w_stem == re.sub(r"[aeiou]", "", bw_lower)):
+                        sc = 212.0 + prom + (6.0 if has_real_lemma else 0.0)
+                        if sc > best_score:
+                            best_score = sc
+                            match_kind = "latin_wazn"
+                            match_note = f"{w_label} ({d['lemma_latin']})"
+                            break
+                    # Also match stripped consonant skeleton against phonetic lemma consonants (e.g. ktb == ktb)
+                    elif len(w_stem) >= 3 and any(
+                        re.sub(r"[aeiou]", "", pk) == w_stem for pk in p_compacts[:2]
+                    ):
+                        sc = 188.0 + prom + (6.0 if has_real_lemma else 0.0)
+                        if sc > best_score:
+                            best_score = sc
+                            match_kind = "latin_wazn"
+                            match_note = f"{w_label} ({d['lemma_latin']})"
+                            break
 
             # 3. English gloss match (exact token in top/Form-I senses vs secondary senses)
             if en_tokens:

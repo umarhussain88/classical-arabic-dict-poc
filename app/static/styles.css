@@ -738,23 +738,44 @@ body:not(.state-home) .home-examples {
   gap: 0.75rem;
 }
 
-.form-pills {
+.wazn-bar {
+  padding: 0.45rem 1.15rem;
+  border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 0.35rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.wazn-bar:empty {
+  display: none;
 }
 
 .form-pill {
   border: 1px solid var(--border);
   background: transparent;
   color: var(--ink-secondary);
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   font-weight: 500;
-  padding: 0.2rem 0.58rem;
+  padding: 0.18rem 0.62rem;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+}
+
+.form-pill-ar {
+  font-family: "Amiri", "Geeza Pro", serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.form-pill-lat {
+  font-size: 0.72rem;
+  opacity: 0.85;
 }
 
 .form-pill.active {
@@ -970,14 +991,21 @@ body:not(.state-home) .home-examples {
 }
 
 .lane-form-label {
-  font-size: 0.72rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-family: "Amiri", "Geeza Pro", serif;
+  font-size: 1.04rem;
+  font-weight: 700;
   color: var(--rubric);
   background: var(--rubric-bg);
-  padding: 0.1rem 0.45rem;
-  border-radius: 4px;
+  padding: 0.04rem 0.52rem;
+  border-radius: 5px;
+  line-height: 1.4;
+}
+
+.lane-form-lat {
+  font-family: "Inter", sans-serif;
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--ink-tertiary);
 }
 
 .lane-hw-ar {

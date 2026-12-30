@@ -58,7 +58,7 @@
           autocomplete="off"
           spellcheck="false"
           autofocus
-          placeholder="Search Arabic, phonetic (na sa ra), or English..."
+          placeholder="Search Arabic, phonetic (na sa ra, istaghfara), or English..."
           aria-label="Search classical Arabic lexicon"
         />
         <button
@@ -130,7 +130,9 @@
 
       <!-- Progressive Disclosure Drawer -->
       <div id="reader-tools-drawer" class="reader-tools-drawer hidden">
-        <div id="lane-form-pills" class="form-pills"></div>
+        <div class="drawer-left-note scholar-only">
+          <span class="meta-chip">Hover or tap any underlined source like <code>(S, K, TA)</code> in Lane for the classical authority.</span>
+        </div>
         <div class="drawer-right">
           <input
             id="ar-highlight-input"
@@ -161,6 +163,7 @@
               <a id="lane-pdf-link" href="#" target="_blank" rel="noopener noreferrer" class="pdf-link hidden" title="Compare against scanned printed volume on Archive.org">Verify PDF ↗</a>
             </div>
           </header>
+          <div id="lane-form-pills" class="wazn-bar" role="tablist" aria-label="Filter by Arabic wazn"></div>
           <div id="lane-body" class="pane-scroll lane-body"></div>
         </article>
 

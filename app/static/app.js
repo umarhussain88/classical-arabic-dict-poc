@@ -70,6 +70,46 @@
     ["ي", "y / ī"],
   ];
 
+  // Classical Arabic Awzān (patterns taught in Ṣarf, replacing Western Form I–XII labels)
+  const WAZN_MAP = {
+    I: { ar: "فَعَلَ", lat: "faʿala", roman: "Form I" },
+    II: { ar: "فَعَّلَ", lat: "faʿʿala", roman: "Form II" },
+    III: { ar: "فَاعَلَ", lat: "fāʿala", roman: "Form III" },
+    IV: { ar: "أَفْعَلَ", lat: "afʿala", roman: "Form IV" },
+    V: { ar: "تَفَعَّلَ", lat: "tafaʿʿala", roman: "Form V" },
+    VI: { ar: "تَفَاعَلَ", lat: "tafāʿala", roman: "Form VI" },
+    VII: { ar: "انْفَعَلَ", lat: "infaʿala", roman: "Form VII" },
+    VIII: { ar: "افْتَعَلَ", lat: "iftaʿala", roman: "Form VIII" },
+    IX: { ar: "افْعَلَّ", lat: "ifʿalla", roman: "Form IX" },
+    X: { ar: "اسْتَفْعَلَ", lat: "istafʿala", roman: "Form X" },
+    XI: { ar: "افْعَالَّ", lat: "ifʿālla", roman: "Form XI" },
+    XII: { ar: "افْعَوْعَلَ", lat: "ifʿawʿala", roman: "Form XII" },
+    13: { ar: "افْعَوَّلَ", lat: "ifʿawwala", roman: "Form XIII" },
+    "Q.I": { ar: "فَعْلَلَ", lat: "faʿlala", roman: "Quad. I" },
+    "Q.1": { ar: "فَعْلَلَ", lat: "faʿlala", roman: "Quad. I" },
+    "Q. Q. 1": { ar: "فَعْلَلَ", lat: "faʿlala", roman: "Quad. I" },
+    "RQ.I": { ar: "فَعْلَلَ", lat: "faʿlala", roman: "Redupl. Quad. I" },
+    "R. Q. 1": { ar: "فَعْلَلَ", lat: "faʿlala", roman: "Redupl. Quad. I" },
+    "R. Q.1": { ar: "فَعْلَلَ", lat: "faʿlala", roman: "Redupl. Quad. I" },
+    "R.Q.1": { ar: "فَعْلَلَ", lat: "faʿlala", roman: "Redupl. Quad. I" },
+    "Q.II": { ar: "تَفَعْلَلَ", lat: "tafaʿlala", roman: "Quad. II" },
+    "Q.2": { ar: "تَفَعْلَلَ", lat: "tafaʿlala", roman: "Quad. II" },
+    "Q. Q. 2": { ar: "تَفَعْلَلَ", lat: "tafaʿlala", roman: "Quad. II" },
+    "Q. Q.2": { ar: "تَفَعْلَلَ", lat: "tafaʿlala", roman: "Quad. II" },
+    "RQ.II": { ar: "تَفَعْلَلَ", lat: "tafaʿlala", roman: "Redupl. Quad. II" },
+    "Q.III": { ar: "افْعَنْلَلَ", lat: "ifʿanlala", roman: "Quad. III" },
+    "Q. Q. 3": { ar: "افْعَنْلَلَ", lat: "ifʿanlala", roman: "Quad. III" },
+    "R. Q. 3": { ar: "افْعَنْلَلَ", lat: "ifʿanlala", roman: "Redupl. Quad. III" },
+    "Q.IV": { ar: "افْعَلَلَّ", lat: "ifʿalalla", roman: "Quad. IV" },
+    "Q. Q. 4": { ar: "افْعَلَلَّ", lat: "ifʿalalla", roman: "Quad. IV" },
+    "R. Q. 4": { ar: "افْعَلَلَّ", lat: "ifʿalalla", roman: "Redupl. Quad. IV" },
+  };
+
+  function getWaznInfo(formTag) {
+    if (!formTag) return null;
+    return WAZN_MAP[formTag] || { ar: formTag, lat: "", roman: `Form ${formTag}` };
+  }
+
   let activeAbort = null;
   let currentResults = [];
   let selectedIdx = -1;
@@ -298,7 +338,13 @@
         ]
           .filter(Boolean)
           .join(" · ");
-        const formsList = (r.forms || []).slice(0, 8).join(", ");
+        const awzanList = (r.forms || [])
+          .slice(0, 6)
+          .map((ft) => {
+            const w = getWaznInfo(ft);
+            return w ? `${w.ar} (${w.lat || ft})` : ft;
+          })
+          .join(" · ");
 
         return `
         <div class="result-row ${idx === selectedIdx ? "selected" : ""}" role="option" data-idx="${idx}" data-open-root="${escapeHtml(r.root_ar)}">
@@ -313,7 +359,7 @@
           ${gloss ? `<p class="rr-gloss">${escapeHtml(gloss)}</p>` : ""}
           <div class="rr-scholar-meta scholar-only">
             <span>BW: <code>${escapeHtml(r.root_bw)}</code></span>
-            ${formsList ? `<span>Forms: ${escapeHtml(formsList)}</span>` : ""}
+            ${awzanList ? `<span>Awzān: ${escapeHtml(awzanList)}</span>` : ""}
             <span>Prominence: ${Math.round(r.prominence_score)}/100</span>
             ${r.lane_page ? `<span>Lane ${escapeHtml(r.lane_page)}</span>` : ""}
             ${r.lisan_page ? `<span>Lisān ${escapeHtml(r.lisan_page)}</span>` : ""}
@@ -464,16 +510,32 @@
       }
     });
 
-    const pills = [{ key: "ALL", label: `All (${allEntries.length})` }];
-    formTags.forEach((ft) => pills.push({ key: ft, label: `Form ${ft}` }));
-    if (hasNouns) pills.push({ key: "NOUNS", label: "Derivatives" });
+    const pills = [{ key: "ALL", ar: "", lat: `All (${allEntries.length})`, title: "All entries" }];
+    formTags.forEach((ft) => {
+      const w = getWaznInfo(ft);
+      pills.push({
+        key: ft,
+        ar: w ? w.ar : ft,
+        lat: w ? w.lat : "",
+        title: w ? `${w.roman} — ${w.ar} (${w.lat})` : ft,
+      });
+    });
+    if (hasNouns) {
+      pills.push({ key: "NOUNS", ar: "أسماء", lat: "nouns", title: "Nouns, adjectives, and particles" });
+    }
 
-    laneFormPills.innerHTML = pills
-      .map(
-        (p) =>
-          `<button type="button" class="form-pill ${activeFormFilter === p.key ? "active" : ""}" data-form-key="${escapeHtml(p.key)}">${escapeHtml(p.label)}</button>`
-      )
-      .join("");
+    laneFormPills.innerHTML =
+      pills.length <= 2
+        ? ""
+        : pills
+            .map(
+              (p) => `
+              <button type="button" class="form-pill ${activeFormFilter === p.key ? "active" : ""}" data-form-key="${escapeHtml(p.key)}" title="${escapeHtml(p.title)}">
+                ${p.ar ? `<span class="form-pill-ar" lang="ar" dir="rtl">${escapeHtml(p.ar)}</span>` : ""}
+                ${p.lat ? `<span class="form-pill-lat">${escapeHtml(p.lat)}</span>` : ""}
+              </button>`
+            )
+            .join("");
 
     const filtered = allEntries.filter((e) => {
       if (activeFormFilter === "ALL") return true;
@@ -483,6 +545,7 @@
 
     laneBody.innerHTML = filtered
       .map((e, i) => {
+        const w = getWaznInfo(e.form_tag);
         const senses = (e.senses_html || [])
           .map(
             (sn) => `
@@ -497,7 +560,12 @@
         <details class="lane-entry" ${i < 6 ? "open" : ""}>
           <summary class="lane-summary">
             <span class="lane-hw-group">
-              ${e.form_tag ? `<span class="lane-form-label">Form ${escapeHtml(e.form_tag)}</span>` : ""}
+              ${
+                w
+                  ? `<span class="lane-form-label" lang="ar" dir="rtl" title="${escapeHtml(`${w.roman} · ${w.lat}`)}">${escapeHtml(w.ar)}</span>`
+                  : ""
+              }
+              ${w && w.lat ? `<span class="lane-form-lat">${escapeHtml(w.lat)}</span>` : ""}
               <span class="lane-hw-ar" lang="ar" dir="rtl">${escapeHtml(e.headword_ar || e.orth_bw)}</span>
             </span>
             <span class="page-chip">
