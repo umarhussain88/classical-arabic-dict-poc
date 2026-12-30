@@ -190,7 +190,7 @@ def parse_openiti_lisan() -> tuple[dict[str, list[dict]], Counter]:
             v, p = int(pm.group(1)), int(pm.group(2))
             current_vol_page = f"Vol. {v}, p. {p}"
 
-        if line.startswith("### | ") or line.startswith("### || "):
+        if line.startswith(("### | ", "### || ")):
             flush()
             current_root = None
             current_chapter = line.lstrip("#| ").strip()
@@ -301,7 +301,7 @@ def _format_lisan_paragraphs(lines: list[str]) -> list[dict]:
     joined: list[str] = []
     for raw in lines:
         s = raw.strip()
-        if not s or s.startswith("#META#") or s.startswith("######"):
+        if not s or s.startswith(("#META#", "######")):
             continue
         s = _PAGE_MARKER_RE.sub("", s)
         s = _MILESTONE_RE.sub("", s)
@@ -473,7 +473,11 @@ def _render_lane_node_html(ef: ET.Element, start_page: str) -> tuple[str, str, l
                 if pno:
                     if pno not in pages:
                         pages.append(pno)
-                    html_parts.append(f' <span class="page-chip" title="Lane print edition page {html.escape(pno)}">[p. {html.escape(pno)}]</span> ')
+                    p_esc = html.escape(pno)
+                    html_parts.append(
+                        f' <span class="page-chip" title="Lane print edition page {p_esc}">'
+                        f'[p. {p_esc}]</span> '
+                    )
                 append_en(ch.tail)
             elif ch.tag in ("foreign", "orth") and ch.attrib.get("lang") == "ar":
                 raw = (ch.text or "").strip()
@@ -506,7 +510,10 @@ def _annotate_abbreviations(escaped_en: str) -> str:
     def repl_paren(m: re.Match) -> str:
         inner = m.group(1)
         annotated = _ABBR_TOKEN_RE.sub(
-            lambda am: f'<abbr class="lex-abbr" title="{html.escape(LANE_ABBREVIATIONS[am.group(1)])}">{am.group(1)}</abbr>',
+            lambda am: (
+                f'<abbr class="lex-abbr" title="{html.escape(LANE_ABBREVIATIONS[am.group(1)])}">'
+                f"{am.group(1)}</abbr>"
+            ),
             inner,
         )
         return f"({annotated})"
@@ -587,7 +594,7 @@ def compute_prominence_score(
 def extract_root_summary(
     root_ar: str, lane_groups: list[dict], lisan_blocks: list[dict]
 ) -> tuple[str, str, list[str], str, list[str], list[str], str, str]:
-    """Extract (lemma_ar, lemma_latin, phonetic_keys, primary_gloss, search_en_keywords, forms, lane_page, lisan_page)."""
+    """Extract (lemma_ar, lemma_latin, phonetic_keys, primary_gloss, en_keywords, forms, lane_page, lisan_page)."""
     lemma_ar = ""
     lemma_latin = ""
     phonetic_keys: list[str] = []
@@ -818,8 +825,7 @@ def build_all() -> None:
         encoding="utf-8",
     )
     with open(OUT_DIR / "typesense_roots.jsonl", "w", encoding="utf-8") as jf:
-        for d in search_docs:
-            jf.write(json.dumps(d, ensure_ascii=False) + "\n")
+        jf.writelines(json.dumps(d, ensure_ascii=False) + "\n" for d in search_docs)
 
     elapsed = time.perf_counter() - t0
     idx_mb = (OUT_DIR / "search_index.json").stat().st_size / (1024 * 1024)

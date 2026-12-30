@@ -13,7 +13,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-from etl.build_index import LANE_ABBREVIATIONS, _VICTORIAN_SYNONYMS
+from etl.build_index import _VICTORIAN_SYNONYMS, LANE_ABBREVIATIONS
 from etl.normalize import clean_root_letters, format_root_spaced, normalize_arabic
 from etl.stemmer import guess_roots
 
@@ -21,7 +21,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 
 _ARABIC_CHAR_RE = re.compile(r"[\u0600-\u06FF]")
-_CONSONANTS_ONLY_RE = re.compile(r"^[bcdfghjklmnpqrstvwxyz*$'|&{}]+$", re.I)
+_CONSONANTS_ONLY_RE = re.compile(r"^[bcdfghjklmnpqrstvwxyz*$'|&{}]+$", re.IGNORECASE)
 _EN_STOPWORDS = {
     "the", "and", "for", "with", "from", "that", "this", "his", "her", "him",
     "its", "was", "were", "are", "has", "had", "not", "but", "one", "upon",
@@ -127,10 +127,7 @@ class LexiconSearchEngine:
                 "elapsed_ms": round((time.perf_counter() - t0) * 1000, 2),
             }
 
-        if _ARABIC_CHAR_RE.search(q):
-            res = self._search_arabic(q, limit)
-        else:
-            res = self._search_latin(q, limit)
+        res = self._search_arabic(q, limit) if _ARABIC_CHAR_RE.search(q) else self._search_latin(q, limit)
 
         res["elapsed_ms"] = round((time.perf_counter() - t0) * 1000, 2)
         return res
@@ -143,7 +140,7 @@ class LexiconSearchEngine:
 
         # 1. Prefix autocomplete for 1–2 Arabic letters (sorted by prominence!)
         if 1 <= len(norm_q) <= 2:
-            for d, r, r_norm, *_rest, prom, _has_lemma in self._fast_rows:
+            for _d, r, r_norm, *_rest, prom, _has_lemma in self._fast_rows:
                 if r.startswith(letters) or r_norm.startswith(norm_q):
                     exact_prefix_bonus = 8.0 if r.startswith(letters) else 0.0
                     scored[r] = (100.0 + exact_prefix_bonus + prom, "arabic_prefix", f"Starts with {letters}")
@@ -179,7 +176,7 @@ class LexiconSearchEngine:
                 )
 
             # 3. Also include direct prefix matches on root_norm (e.g. typing 3 letters of a 4-letter root)
-            for d, r, r_norm, *_rest, prom, _has_lemma in self._fast_rows:
+            for _d, r, r_norm, *_rest, prom, _has_lemma in self._fast_rows:
                 if r not in scored and (r.startswith(letters) or r_norm.startswith(norm_q)):
                     scored[r] = (110.0 + prom, "arabic_prefix", "Root prefix")
 
@@ -200,16 +197,16 @@ class LexiconSearchEngine:
         en_clean = re.sub(r"^to\s+", "", q.lower().strip())
         en_tokens = [t for t in re.findall(r"[a-z]{3,}", en_clean) if t not in _EN_STOPWORDS]
         compact = re.sub(r"[^a-z0-9]", "", q.lower())
-        is_consonant_skeleton = bool(_CONSONANTS_ONLY_RE.match(q.replace("-", "").replace(" ", ""))) and not re.search(
-            r"[aeiou]", q, re.I
-        )
         raw_nospace = q.replace("-", "").replace(" ", "")
+        is_consonant_skeleton = bool(_CONSONANTS_ONLY_RE.match(raw_nospace)) and not re.search(
+            r"[aeiou]", q, re.IGNORECASE
+        )
 
         scored: list[tuple[float, dict, str, str]] = []
 
         for (
             d,
-            r,
+            _r,
             _r_norm,
             bw_raw,
             bw_lower,
@@ -233,7 +230,7 @@ class LexiconSearchEngine:
                 match_kind = "consonant_root"
                 match_note = f"Root consonants ({compact})"
 
-            # 2. Exact phonetic Latin lemma ("nasara" / "na sa ra" -> naṣara; require >= 4 chars so "na" is treated as prefix)
+            # 2. Exact phonetic Latin lemma ("nasara" -> naṣara; >=4 chars so "na" stays prefix)
             if len(compact) >= 4 and compact in p_compacts:
                 sc = 235.0 + prom + (6.0 if has_real_lemma else 0.0)
                 if sc > best_score:
@@ -289,13 +286,16 @@ class LexiconSearchEngine:
                         match_note = f"Root prefix ({bw_raw})"
 
             # 5. English prefix match for >= 4 chars ("forgiv" -> forgive -> غفر)
-            if len(compact) >= 4 and best_score < 120.0:
-                if any(w.startswith(compact) for w in primary_en):
-                    sc = 108.0 + prom
-                    if sc > best_score:
-                        best_score = sc
-                        match_kind = "english_prefix"
-                        match_note = "English sense prefix"
+            if (
+                len(compact) >= 4
+                and best_score < 120.0
+                and any(w.startswith(compact) for w in primary_en)
+            ):
+                sc = 108.0 + prom
+                if sc > best_score:
+                    best_score = sc
+                    match_kind = "english_prefix"
+                    match_note = "English sense prefix"
 
             # 6. Lightweight 1-edit typo/vowel-drop match on phonetic lemma (e.g. "nasra" -> "nasara")
             if len(compact) >= 4 and best_score < 0:

@@ -306,7 +306,10 @@ def perseus_lemma_to_latin(raw_orth: str) -> tuple[str, list[str]]:
         if alt != plain_str:
             keys.append(alt)
         # Add CV syllable-spaced variant ("nasara" -> "na sa ra")
-        syllables = re.findall(r"(?:sh|kh|gh|th|dh|[bcdfghjklmnpqrstvwxyz])?[aeiou]+|[bcdfghjklmnpqrstvwxyz]+", plain_str)
+        syllables = re.findall(
+            r"(?:sh|kh|gh|th|dh|[bcdfghjklmnpqrstvwxyz])?[aeiou]+|[bcdfghjklmnpqrstvwxyz]+",
+            plain_str,
+        )
         if len(syllables) >= 2:
             spaced = " ".join(syllables)
             if spaced not in keys:

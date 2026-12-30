@@ -23,13 +23,17 @@ GIT_REPOS = (
 
 DIRECT_FILES = (
     (
-        "https://raw.githubusercontent.com/OpenITI/0725AH/master/data/0711IbnManzurIfriqi/"
-        "0711IbnManzurIfriqi.LisanCarab/0711IbnManzurIfriqi.LisanCarab.Shamela0001687-ara1.mARkdown",
+        (
+            "https://raw.githubusercontent.com/OpenITI/0725AH/master/data/0711IbnManzurIfriqi/"
+            "0711IbnManzurIfriqi.LisanCarab/0711IbnManzurIfriqi.LisanCarab.Shamela0001687-ara1.mARkdown"
+        ),
         RAW_DIR / "openiti_lisan" / "lisan.mARkdown",
     ),
     (
-        "https://raw.githubusercontent.com/OpenITI/1225AH/master/data/1205MurtadaZabidi/"
-        "1205MurtadaZabidi.TajCarus/1205MurtadaZabidi.TajCarus.Shamela0007030-ara1",
+        (
+            "https://raw.githubusercontent.com/OpenITI/1225AH/master/data/1205MurtadaZabidi/"
+            "1205MurtadaZabidi.TajCarus/1205MurtadaZabidi.TajCarus.Shamela0007030-ara1"
+        ),
         RAW_DIR / "openiti_taj" / "taj.mARkdown",
     ),
 )

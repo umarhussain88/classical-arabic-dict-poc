@@ -129,9 +129,8 @@ def _generate_stems(word: str) -> list[tuple[str, float]]:
     stems: dict[str, float] = {}
 
     def record(s: str, pen: float) -> None:
-        if len(s) >= 2:
-            if s not in stems or pen < stems[s]:
-                stems[s] = pen
+        if len(s) >= 2 and (s not in stems or pen < stems[s]):
+            stems[s] = pen
 
     outer = _strip_outer_affixes(word)
     for idx, w in enumerate(outer):

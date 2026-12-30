@@ -34,7 +34,7 @@ def export_static_site() -> None:
     (DIST_DIR / "static").mkdir(parents=True)
     (DIST_DIR / "data" / "entries").mkdir(parents=True)
 
-    # 1. Copy static frontend assets (converting /static/ absolute paths to relative ./static/ for GitHub Pages subpaths)
+    # 1. Copy static assets (relative ./static/ paths support GitHub Pages subpaths)
     index_html = (STATIC_SRC / "index.html").read_text(encoding="utf-8")
     index_html = index_html.replace('href="/static/', 'href="./static/').replace('src="/static/', 'src="./static/')
     (DIST_DIR / "index.html").write_text(index_html, encoding="utf-8")
@@ -109,7 +109,10 @@ def export_static_site() -> None:
 
     elapsed = time.perf_counter() - t0
     slim_mb = (DIST_DIR / "data" / "search_index_slim.json").stat().st_size / (1024 * 1024)
-    print(f"Exported static site to {DIST_DIR} in {elapsed:.1f}s ({exported:,} root files, {slim_mb:.2f} MB index).")
+    print(
+        f"Exported static site to {DIST_DIR} in {elapsed:.1f}s "
+        f"({exported:,} root files, {slim_mb:.2f} MB index)."
+    )
 
 
 if __name__ == "__main__":
