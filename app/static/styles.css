@@ -475,13 +475,13 @@ body:not(.state-home) .hero-wordmark {
   border-bottom: 1px solid var(--border);
   background: transparent;
   color: var(--ink);
-  padding: 0.55rem 0.4rem;
+  padding: 0.62rem 0.5rem;
   text-align: left;
   cursor: pointer;
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
+  justify-content: flex-start;
+  gap: 1rem;
 }
 
 .kp-res-row:last-child {
@@ -497,16 +497,35 @@ body:not(.state-home) .hero-wordmark {
   display: flex;
   align-items: baseline;
   gap: 0.65rem;
-  min-width: 0;
+  flex-shrink: 0;
+  line-height: 1.5;
 }
 
 .kp-res-gloss {
+  flex: 1 1 0%;
+  min-width: 0;
   font-family: "Newsreader", Georgia, serif;
   font-size: 0.88rem;
+  line-height: 1.65;
   color: var(--ink-secondary);
+  direction: ltr;
+  text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+@media (max-width: 540px) {
+  .kp-res-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.16rem;
+  }
+
+  .kp-res-gloss {
+    flex: none;
+    width: 100%;
+  }
 }
 
 .keypad-actions {
@@ -704,15 +723,15 @@ body:not(.state-home) .home-examples {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.85rem;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.85rem;
 }
 
 .rr-head {
   display: flex;
   align-items: baseline;
-  gap: 0.7rem;
-  flex-wrap: nowrap;
-  min-width: 0;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.7rem;
 }
 
 .ar-radicals {
@@ -750,10 +769,20 @@ body:not(.state-home) .home-examples {
   margin: 0;
   font-family: "Newsreader", Georgia, serif;
   font-size: 0.98rem;
+  line-height: 1.65;
   color: var(--ink-secondary);
+  direction: ltr;
+  text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.gloss-ar {
+  font-family: "Amiri", "Scheherazade New", "Geeza Pro", serif;
+  font-size: 1.08em;
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .rr-scholar-meta {

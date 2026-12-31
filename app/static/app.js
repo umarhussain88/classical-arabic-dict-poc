@@ -241,6 +241,20 @@
       .trim();
   }
 
+  function formatGlossHtml(gloss) {
+    const cleaned = cleanGlossText(gloss);
+    if (!cleaned) return "";
+    // Isolate inline vocalized Arabic noun headwords (e.g. عَيْبَةٌ: A receptacle...)
+    return cleaned
+      .split(/([\u0600-\u06FF]+(?:\s+[\u0600-\u06FF]+)*)/g)
+      .map((part, idx) =>
+        idx % 2 === 1
+          ? `<bdi class="gloss-ar" lang="ar" dir="rtl">${escapeHtml(part)}</bdi>`
+          : escapeHtml(part)
+      )
+      .join("");
+  }
+
   function setPageState(mode) {
     bodyEl.classList.toggle("state-home", mode === "home");
     bodyEl.classList.toggle("state-search", mode === "search");
@@ -359,7 +373,7 @@
             ${r.lemma_ar && r.lemma_ar !== r.root_ar ? `<span class="ar-lemma" lang="ar" dir="rtl">${escapeHtml(r.lemma_ar)}</span>` : ""}
             <span class="lat-lemma">${escapeHtml(r.lemma_latin || "")}</span>
           </div>
-          <span class="kp-res-gloss">${escapeHtml(cleanGlossText(r.primary_gloss || ""))}</span>
+          <span class="kp-res-gloss">${formatGlossHtml(r.primary_gloss || "")}</span>
         </button>`
       )
       .join("");
@@ -586,7 +600,7 @@
       .map((r, idx) => {
         const radicals = formatRadicals(r.root_ar);
         const showLemma = r.lemma_ar && r.lemma_ar !== r.root_ar;
-        const gloss = cleanGlossText(r.primary_gloss);
+        const glossHtml = formatGlossHtml(r.primary_gloss);
         const sources = [
           r.has_lane ? "Lane" : null,
           r.has_lisan ? "Lisān" : null,
@@ -612,7 +626,7 @@
             </div>
             <span class="rr-sources">${escapeHtml(sources)}</span>
           </div>
-          ${gloss ? `<p class="rr-gloss">${escapeHtml(gloss)}</p>` : ""}
+          ${glossHtml ? `<p class="rr-gloss">${glossHtml}</p>` : ""}
           <div class="rr-scholar-meta scholar-only">
             <span>BW: <code>${escapeHtml(r.root_bw)}</code></span>
             ${awzanList ? `<span>Awzān: ${escapeHtml(awzanList)}</span>` : ""}
@@ -709,7 +723,7 @@
     const s = payload.summary;
     const radicals = formatRadicals(s.root_ar);
     const showLemma = s.lemma_ar && s.lemma_ar !== s.root_ar;
-    const gloss = cleanGlossText(s.primary_gloss);
+    const glossHtml = formatGlossHtml(s.primary_gloss);
     const citeUrl = useStaticClient
       ? `${window.location.origin}${window.location.pathname}#/root/${encodeURIComponent(s.root_ar)}`
       : `${window.location.origin}/root/${encodeURIComponent(s.root_ar)}`;
@@ -721,7 +735,7 @@
         ${s.lemma_latin ? `<span class="rb-lemma-lat">${escapeHtml(s.lemma_latin)}</span>` : ""}
         <span class="meta-chip scholar-only">BW: <code>${escapeHtml(s.root_bw)}</code> · Prominence ${s.prominence_score}</span>
       </div>
-      ${gloss ? `<p class="rb-gloss">${escapeHtml(gloss)}</p>` : ""}
+      ${glossHtml ? `<p class="rb-gloss">${glossHtml}</p>` : ""}
     `;
 
     copyCiteBtn.onclick = () => {
