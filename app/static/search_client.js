@@ -16,6 +16,50 @@ window.MujamStaticClient = (() => {
     "into", "out", "off", "over", "under", "than", "also", "became", "thing",
   ]);
 
+  const VICTORIAN_SYNONYMS = {
+    aided: ["help", "helped", "support", "assist"],
+    assisted: ["help", "helped", "aid", "support"],
+    succoured: ["help", "rescued", "saved"],
+    pardoned: ["forgive", "forgave", "forgiveness"],
+    forgave: ["forgive", "forgiveness", "pardon"],
+    prescribed: ["ordain", "command", "decree", "obligatory"],
+    ordained: ["decree", "command", "prescribe"],
+    uttered: ["say", "speak", "spoke"],
+    slaughtered: ["kill", "sacrifice"],
+    slew: ["kill", "killed", "slay"],
+    smote: ["strike", "hit", "beat"],
+    struck: ["hit", "beat", "strike"],
+    went: ["go", "walk", "depart"],
+    journeyed: ["travel", "trip"],
+    abode: ["live", "dwell", "stay", "home"],
+    dwelt: ["live", "stay", "reside"],
+    comprehended: ["understand", "know"],
+    knew: ["know", "knowledge", "science", "learn"],
+    wrote: ["write", "writing", "book"],
+    beheld: ["see", "look", "watch"],
+    looked: ["look", "see", "gaze", "consider"],
+    descended: ["reveal", "send down", "come down", "alighted"],
+    supplicated: ["pray", "prayer", "dua", "call"],
+    worshipped: ["worship", "serve", "obey"],
+  };
+
+  function expandGlossWords(glossText) {
+    const words = new Set();
+    const toks = String(glossText || "").toLowerCase().match(/[a-z]{3,}/g) || [];
+    for (const tok of toks) {
+      words.add(tok);
+      const syns = VICTORIAN_SYNONYMS[tok];
+      if (syns) {
+        for (const syn of syns) {
+          for (const sub of syn.split(/\s+/)) {
+            if (sub.length >= 3) words.add(sub);
+          }
+        }
+      }
+    }
+    return words;
+  }
+
   const IRREGULAR_MAP = {
     "الله": [["أله", "Divine Name"]],
     "اللهم": [["أله", "Divine Name"]],
@@ -27,11 +71,17 @@ window.MujamStaticClient = (() => {
     "تراه": [["رأي", "dropped hamza"]],
     "يري": [["رأي", "dropped hamza"]],
     "يرون": [["رأي", "dropped hamza"]],
-    "ناس": [["أنس", "dropped initial hamza"], ["نوس", "alternate"]],
-    "ماء": [["موه", "classical root of ماء"]],
+    "اريت": [["رأي", "dropped hamza"]],
+    "ناس": [["أنس", "dropped initial hamza"], ["نوس", "alternate classical derivation"]],
+    "خير": [["خير", "direct"]],
+    "شر": [["شرر", "geminate"]],
+    "ماء": [["موه", "classical root of ماء"], ["مأي", "alternate"]],
     "فم": [["فوه", "classical root of فم"]],
-    "دم": [["دمي", "biliteral/defective"]],
+    "دم": [["دمي", "biliteral/defective"], ["دمو", "alternate"]],
     "يد": [["يدي", "biliteral/defective"]],
+    "سنه": [["سنو", "defective"], ["سنه", "direct"]],
+    "اب": [["أبو", "biliteral/defective"]],
+    "اخ": [["أخو", "biliteral/defective"]],
     "ابن": [["بني", "initial alif wasla"], ["بنو", "alternate"]],
     "اسم": [["سمو", "initial alif wasla"]],
   };
@@ -42,6 +92,7 @@ window.MujamStaticClient = (() => {
 
   let docs = null;
   let byRoot = new Map();
+  let byBw = new Map();
   let normToRoots = new Map();
   let loadPromise = null;
 
@@ -77,9 +128,9 @@ window.MujamStaticClient = (() => {
             if (c && !pCompacts.includes(c)) pCompacts.push(c);
           });
           const primaryEn = new Set((d.ek || []).slice(0, 18));
-          const headGlossWords = (d.g || "").toLowerCase().match(/[a-z]{3,}/g) || [];
-          const headGlossEn = new Set(headGlossWords.slice(0, 7));
-          headGlossWords.forEach((w) => primaryEn.add(w));
+          for (const w of expandGlossWords(d.g || "")) primaryEn.add(w);
+          const firstSeven = ((d.g || "").match(/[a-zA-Z]+/g) || []).slice(0, 7).join(" ");
+          const headGlossEn = expandGlossWords(firstSeven);
           const allEn = new Set([...(d.ek || []), ...primaryEn]);
 
           const hydrated = {
@@ -107,6 +158,7 @@ window.MujamStaticClient = (() => {
             _hasRealLemma: Boolean(d.s[0] && d.la !== d.r),
           };
           byRoot.set(d.r, hydrated);
+          if (d.b && !byBw.has(d.b)) byBw.set(d.b, hydrated);
           if (!normToRoots.has(d.n)) normToRoots.set(d.n, []);
           normToRoots.get(d.n).push(d.r);
           return hydrated;
@@ -440,10 +492,14 @@ window.MujamStaticClient = (() => {
       if (compact.startsWith(pref) && compact.length - pref.length >= 3) {
         const rem = compact.slice(pref.length);
         push(rem, lbl);
-        if (pref === "if" || compact.startsWith("i") || compact.startsWith("mu") || compact.startsWith("ya")) {
-          const core = compact.startsWith("mu") || compact.startsWith("ya") ? compact.slice(2) : compact.slice(1);
-          const m = core.match(/^([bcdfghjklmnpqrstvwxyz]{1,2})[aeiou]?t(.{3,})$/);
-          if (m) push(m[1] + m[2], "wazn افْتَعَلَ");
+        if (["if", "a", "mu", "ya", "i"].includes(pref) || compact.startsWith("i")) {
+          const mT = rem.match(/^([bcdfghjklmnpqrstvwxyz]+?)[aeiou]?t([aeiou].+)$/);
+          if (mT) push(mT[1] + mT[2], "wazn افْتَعَلَ");
+          if (compact.startsWith("i") || compact.startsWith("mu") || compact.startsWith("ya")) {
+            const core = compact.startsWith("mu") || compact.startsWith("ya") ? compact.slice(2) : compact.slice(1);
+            const m = core.match(/^([bcdfghjklmnpqrstvwxyz]{1,2})[aeiou]?t(.{3,})$/);
+            if (m) push(m[1] + m[2], "wazn افْتَعَلَ");
+          }
         }
       }
     }
@@ -453,8 +509,17 @@ window.MujamStaticClient = (() => {
   function search(query, limit = 14) {
     const t0 = performance.now();
     const q = String(query || "").trim().slice(0, 120);
-    if (!q || !docs) {
-      return { query: q, detected_roots: [], results: [], elapsed_ms: 0 };
+    if (!docs) {
+      return { query: q, mode: "loading", detected_roots: [], results: [], elapsed_ms: 0 };
+    }
+    if (!q) {
+      return {
+        query: "",
+        mode: "featured",
+        detected_roots: [],
+        results: docs.slice(0, limit),
+        elapsed_ms: Number((performance.now() - t0).toFixed(2)),
+      };
     }
 
     if (ARABIC_CHAR_RE.test(q)) {
@@ -580,7 +645,7 @@ window.MujamStaticClient = (() => {
       }
 
       if (compact.length >= 4 && best < 0) {
-        for (const pk of d._pCompacts.slice(0, 2)) {
+        for (const pk of d._pCompacts.slice(0, 3)) {
           if (Math.abs(pk.length - compact.length) <= 1 && withinOneEdit(compact, pk)) {
             best = 80 + prom;
             break;
@@ -609,7 +674,7 @@ window.MujamStaticClient = (() => {
       if (cands && cands.length) doc = byRoot.get(cands[0]);
     }
     if (!doc) {
-      doc = docs.find((d) => d.root_bw === String(rootSlug || "").trim());
+      doc = byBw.get(String(rootSlug || "").trim()) || null;
     }
     if (!doc) return null;
     const resp = await fetch(`./data/entries/${doc.id}.json`);

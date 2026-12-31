@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import csv
 import glob
+import hashlib
 import html
 import json
 import math
@@ -22,6 +23,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 
+from etl.constants import FORM_ROMAN, LANE_ABBREVIATIONS, VICTORIAN_SYNONYMS
 from etl.normalize import (
     canonicalize_lisan_root,
     clean_root_letters,
@@ -42,94 +44,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 RAW_DIR = BASE_DIR / "data" / "raw"
 OUT_DIR = BASE_DIR / "data"
 
-# Verified classical authorities cited by E. W. Lane in his Preface
-LANE_ABBREVIATIONS: dict[str, str] = {
-    "S": "al-Ṣiḥāḥ — Ismāʿīl b. Ḥammād al-Jawharī (d. 393 AH)",
-    "K": "al-Qāmūs al-Muḥīṭ — Majd al-Dīn al-Fīrūzābādī (d. 817 AH)",
-    "TA": "Tāj al-ʿArūs — Muḥammad Murtaḍā al-Zabīdī (d. 1205 AH)",
-    "L": "Lisān al-ʿArab — Ibn Manẓūr (d. 711 AH)",
-    "M": "al-Muḥkam — Ibn Sīdah al-Andalusī (d. 458 AH)",
-    "A": "Asās al-Balāgha — al-Zamakhsharī (d. 538 AH)",
-    "Msb": "al-Miṣbāḥ al-Munīr — Aḥmad b. Muḥammad al-Fayyūmī (d. 770 AH)",
-    "O": "al-ʿUbāb al-Zākhir — al-Ḥasan b. Muḥammad al-Ṣāghānī (d. 650 AH)",
-    "T": "Tahdhīb al-Lugha — Abū Manṣūr al-Azharī (d. 370 AH)",
-    "Mgh": "al-Mughrib fī Tartīb al-Muʿrib — Nāṣir b. ʿAbd al-Sayyid al-Muṭarrizī (d. 610 AH)",
-    "IAar": "Ibn al-Aʿrābī (d. 231 AH)",
-    "Lth": "al-Layth b. al-Muẓaffar (Kitāb al-ʿAyn transmission)",
-    "Az": "Abū Manṣūr al-Azharī (d. 370 AH)",
-    "As": "al-Aṣmaʿī (d. 216 AH)",
-    "AZ": "Abū Zayd al-Anṣārī (d. 215 AH)",
-    "Lh": "al-Liḥyānī (d. c. 220 AH)",
-    "Fr": "Abū Zakariyyāʾ al-Farrāʾ (d. 207 AH)",
-    "AA": "Abū ʿAmr al-Shaybānī / Abū ʿAmr b. al-ʿAlāʾ",
-    "ISd": "Ibn Sīdah (d. 458 AH)",
-    "IDrd": "Ibn Durayd — Jamharat al-Lugha (d. 321 AH)",
-    "ISk": "Ibn al-Sikkīt — Iṣlāḥ al-Manṭiq (d. 244 AH)",
-    "IAth": "Ibn al-Athīr — al-Nihāya fī Gharīb al-Ḥadīث (d. 606 AH)",
-    "AHn": "Abū Ḥanīfa al-Dīnawarī — Kitāb al-Nabāt (d. 282 AH)",
-    "Sgh": "al-Ṣāghānī (d. 650 AH)",
-    "Bd": "Tafsīr al-Bayḍāwī (d. 685 AH)",
-    "CK": "Calcutta printed edition of al-Qāmūs al-Muḥīṭ",
-    "MF": "Muḥammad b. al-Ṭayyib al-Fāsī — Glosses on al-Qāmūs (d. 1170 AH)",
-    "TK": "Turkish translation of al-Qāmūs al-Muḥīṭ (al-Oqyānūs)",
-    "KL": "Kanz al-Lugha (Persian-Arabic lexicon used by Lane)",
-    "JK": "Kitāb al-Jīm — Abū ʿAmr al-Shaybānī",
-    "Kur": "The Qurʾān",
-}
-
-# Victorian -> Modern English search synonym bridge (strictly for search indexing, never modifies text)
-_VICTORIAN_SYNONYMS: dict[str, list[str]] = {
-    "aided": ["help", "helped", "support", "assist"],
-    "assisted": ["help", "helped", "aid", "support"],
-    "succoured": ["help", "rescued", "saved"],
-    "pardoned": ["forgive", "forgave", "forgiveness"],
-    "forgave": ["forgive", "forgiveness", "pardon"],
-    "prescribed": ["ordain", "command", "decree", "obligatory"],
-    "ordained": ["decree", "command", "prescribe"],
-    "uttered": ["say", "speak", "spoke"],
-    "slaughtered": ["kill", "sacrifice"],
-    "slew": ["kill", "killed", "slay"],
-    "smote": ["strike", "hit", "beat"],
-    "struck": ["hit", "beat", "strike"],
-    "went": ["go", "walk", "depart"],
-    "journeyed": ["travel", "trip"],
-    "abode": ["live", "dwell", "stay", "home"],
-    "dwelt": ["live", "stay", "reside"],
-    "comprehended": ["understand", "know"],
-    "knew": ["know", "knowledge", "science", "learn"],
-    "wrote": ["write", "writing", "book"],
-    "beheld": ["see", "look", "watch"],
-    "looked": ["look", "see", "gaze", "consider"],
-    "descended": ["reveal", "send down", "come down", "alighted"],
-    "supplicated": ["pray", "prayer", "dua", "call"],
-    "worshipped": ["worship", "serve", "obey"],
-}
+_VICTORIAN_SYNONYMS = VICTORIAN_SYNONYMS
+_FORM_ROMAN = FORM_ROMAN
 
 _PAGE_MARKER_RE = re.compile(r"PageV(\d+)P(\d+)")
 _MILESTONE_RE = re.compile(r"\bms\d+\b")
 _SENSE_SPLIT_RE = re.compile(r"\s+(?:―\s*)?(-[Ab]\d+-)\s+")
 _ABBR_TOKEN_RE = re.compile(r"\b(" + "|".join(sorted(LANE_ABBREVIATIONS.keys(), key=len, reverse=True)) + r")\b")
-
-_FORM_ROMAN = {
-    "1": "I",
-    "2": "II",
-    "3": "III",
-    "4": "IV",
-    "5": "V",
-    "6": "VI",
-    "7": "VII",
-    "8": "VIII",
-    "9": "IX",
-    "10": "X",
-    "11": "XI",
-    "12": "XII",
-    "Q. 1": "Q.I",
-    "Q. 2": "Q.II",
-    "Q. 3": "Q.III",
-    "Q. 4": "Q.IV",
-    "R. Q. 1": "RQ.I",
-    "R. Q. 2": "RQ.II",
-}
 
 
 def load_lisan345_meta() -> dict[str, dict]:
@@ -834,21 +755,57 @@ def build_all() -> None:
         }
         search_docs.append(doc)
 
+        slim_summary = {
+            k: v for k, v in doc.items() if k not in ("en_keywords", "phonetic_keys")
+        }
+        slim_lane = [
+            {
+                "lane_root_bw": g["lane_root_bw"],
+                "source_file": g["source_file"],
+                "is_supplement": g["is_supplement"],
+                "is_grouped": g["is_grouped"],
+                "entries": [
+                    {
+                        "entry_id": e["entry_id"],
+                        "form_tag": e["form_tag"],
+                        "orth_bw": e["orth_bw"],
+                        "headword_ar": e["headword_ar"],
+                        "page": e["page"],
+                        "is_supplement": e["is_supplement"],
+                        "senses_html": e["senses_html"],
+                    }
+                    for e in g["entries"]
+                ],
+            }
+            for g in lane_groups
+        ]
+        slim_lisan = [
+            {k: v for k, v in b.items() if k != "raw_text"}
+            for b in lisan_blocks
+        ]
+        slim_taj = [
+            {k: v for k, v in b.items() if k != "raw_text"}
+            for b in taj_blocks
+        ]
+
         full_payload = {
-            "summary": doc,
+            "summary": slim_summary,
             "pdf_links": {
                 "lane": lane_pdf_info(lane_page) if lane_groups else None,
                 "lisan": lisan_pdf_info(lisan_page) if lisan_blocks else None,
                 "taj": taj_pdf_info(taj_page) if taj_blocks else None,
             },
-            "lane_groups": lane_groups,
-            "lisan_entries": lisan_blocks,
-            "taj_entries": taj_blocks,
+            "lane_groups": slim_lane,
+            "lisan_entries": slim_lisan,
+            "taj_entries": slim_taj,
         }
-        batch_rows.append((root_ar, json.dumps(full_payload, ensure_ascii=False)))
+        batch_rows.append((root_ar, json.dumps(full_payload, ensure_ascii=False, separators=(",", ":"))))
 
     conn.executemany("INSERT INTO root_entries (root_ar, payload_json) VALUES (?, ?)", batch_rows)
     conn.commit()
+    # Finalize read-only SQLite artifact cleanly out of WAL so no -shm/-wal sidecars remain
+    conn.execute("PRAGMA journal_mode = DELETE;")
+    conn.execute("VACUUM;")
     conn.close()
 
     # Sort search_docs by prominence descending so prefix scans inspect most prominent roots first!
@@ -890,10 +847,35 @@ def build_all() -> None:
         jf.writelines(json.dumps(d, ensure_ascii=False) + "\n" for d in search_docs)
 
     elapsed = time.perf_counter() - t0
-    idx_mb = (OUT_DIR / "search_index.json").stat().st_size / (1024 * 1024)
+    idx_path = OUT_DIR / "search_index.json"
+    idx_mb = idx_path.stat().st_size / (1024 * 1024)
     db_mb = db_path.stat().st_size / (1024 * 1024)
     both_cnt = sum(1 for d in search_docs if d["has_lane"] and (d["has_lisan"] or d["has_taj"]))
     triple_cnt = sum(1 for d in search_docs if d["has_lane"] and d["has_lisan"] and d["has_taj"])
+
+    idx_sha256 = hashlib.sha256(idx_path.read_bytes()).hexdigest()
+    db_h = hashlib.sha256()
+    with open(db_path, "rb") as dbf:
+        while chunk := dbf.read(1024 * 1024):
+            db_h.update(chunk)
+
+    manifest = {
+        "total_roots": len(search_docs),
+        "lane_roots": sum(1 for d in search_docs if d["has_lane"]),
+        "lisan_roots": sum(1 for d in search_docs if d["has_lisan"]),
+        "taj_roots": sum(1 for d in search_docs if d["has_taj"]),
+        "paired_en_ar_roots": both_cnt,
+        "triple_attested_roots": triple_cnt,
+        "artifacts": {
+            "search_index.json": {"bytes": idx_path.stat().st_size, "sha256": idx_sha256},
+            "entries_store.sqlite": {"bytes": db_path.stat().st_size, "sha256": db_h.hexdigest()},
+        },
+    }
+    (OUT_DIR / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
     print(
         f"Done in {elapsed:.1f}s! {len(search_docs):,} roots "
         f"({both_cnt:,} EN+AR paired, {triple_cnt:,} in all 3 lexicons). "

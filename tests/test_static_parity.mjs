@@ -34,6 +34,17 @@ for (const item of golden) {
 
 assert.ok(top1 >= 47, `Expected >= 47/50 Top-1 accuracy in static JS client, got ${top1}/50`);
 
+// Verify featured empty query parity & O(1) Buckwalter lookup
+const featured = window.MujamStaticClient.search("", 5);
+assert.equal(featured.mode, "featured");
+assert.equal(featured.results.length, 5);
+
 const nasr = await window.MujamStaticClient.getRootEntry("نصر");
 assert.ok(nasr && nasr.lane_groups.length > 0 && nasr.lisan_entries.length > 0 && nasr.taj_entries.length > 0);
+assert.equal("raw_text" in nasr.lisan_entries[0], false, "raw_text should be stripped from static entry JSON");
+assert.equal("plain_text" in nasr.lane_groups[0].entries[0], false, "plain_text should be stripped from static entry JSON");
+
+const nasrBw = await window.MujamStaticClient.getRootEntry("nSr");
+assert.equal(nasrBw.summary.root_ar, "نصر");
+
 console.log(`Static JS parity passed: ${golden.length}/${golden.length} Top-3, ${top1}/${golden.length} Top-1.`);

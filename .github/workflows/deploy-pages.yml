@@ -36,12 +36,16 @@ jobs:
           path: data/raw
           key: classical-corpora-v1-${{ hashFiles('etl/fetch_corpora.py') }}
 
-      - name: Build index, run quality gate & export static bundle
+      - name: Build index, run full quality gate & export static bundle
         run: |
+          ruff check etl app tests
+          node --check app/static/app.js
+          node --check app/static/search_client.js
           python -m etl.fetch_corpora
           python -m etl.build_index
           pytest -v
           python -m etl.export_static
+          node tests/test_static_parity.mjs
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

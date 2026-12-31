@@ -61,6 +61,15 @@ def test_golden_50_query_benchmark() -> None:
 def test_api_endpoints_and_security_headers() -> None:
     client = TestClient(app)
 
+    r_health = client.get("/api/health")
+    assert r_health.status_code == 200
+    assert r_health.json()["status"] == "ok"
+    assert r_health.json()["roots_loaded"] > 12000
+
+    r_about = client.get("/about")
+    assert r_about.status_code == 200
+    assert "about-section" in r_about.text
+
     r_stats = client.get("/api/stats")
     assert r_stats.status_code == 200
     stats_json = r_stats.json()
@@ -68,15 +77,38 @@ def test_api_endpoints_and_security_headers() -> None:
     assert stats_json["taj_roots"] > 11000
     assert "default-src 'self'" in r_stats.headers["content-security-policy"]
     assert r_stats.headers["x-content-type-options"] == "nosniff"
+    assert "interest-cohort=()" in r_stats.headers["permissions-policy"]
+    assert r_stats.headers["cross-origin-opener-policy"] == "same-origin"
 
-    r_root = client.get("/api/root/نصر")
+    r_root = client.get("/api/root/نصر", headers={"Accept-Encoding": "gzip"})
     assert r_root.status_code == 200
     body = r_root.json()
     assert body["summary"]["root_ar"] == "نصر"
+    assert "en_keywords" not in body["summary"]
     assert len(body["lane_groups"]) >= 1
+    assert "plain_text" not in body["lane_groups"][0]["entries"][0]
     assert len(body["lisan_entries"]) >= 1
+    assert "raw_text" not in body["lisan_entries"][0]
     assert len(body["taj_entries"]) >= 1
+    assert "raw_text" not in body["taj_entries"][0]
     assert "archive.org/details/" in body["pdf_links"]["lane"]["pdf_url"]
     assert "/mode/1up" in body["pdf_links"]["lane"]["pdf_url"]
     assert "archive.org/details/" in body["pdf_links"]["lisan"]["pdf_url"]
     assert "archive.org/details/" in body["pdf_links"]["taj"]["pdf_url"]
+
+    # O(1) Buckwalter slug fallback & 404 verification
+    r_bw = client.get("/api/root/nSr")
+    assert r_bw.status_code == 200
+    assert r_bw.json()["summary"]["root_ar"] == "نصر"
+
+    r_404 = client.get("/api/root/nonexistent_xyz")
+    assert r_404.status_code == 404
+
+
+def test_build_manifest_integrity() -> None:
+    manifest_path = EVAL_PATH.parent.parent / "data" / "manifest.json"
+    assert manifest_path.exists()
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["total_roots"] > 12000
+    assert len(manifest["artifacts"]["search_index.json"]["sha256"]) == 64
+    assert len(manifest["artifacts"]["entries_store.sqlite"]["sha256"]) == 64

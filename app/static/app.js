@@ -207,22 +207,17 @@
   if (homeShortcutHint) homeShortcutHint.textContent = shortcutLabel;
 
   // Auto-detect static bundle mode (GitHub Pages / Cloudflare Pages) vs FastAPI backend
-  if (window.MujamStaticClient) {
-    window.MujamStaticClient.tryInit().then((ready) => {
-      if (ready) {
-        useStaticClient = true;
-        // Re-run pending initial route or search once static index finishes loading
-        const route = resolveRoute();
-        if (route.mode === "root") {
-          openRoot(route.root, false);
-        } else if (route.mode === "about") {
-          openAbout(false);
-        } else if (searchInput.value.trim()) {
-          runSearch(searchInput.value);
+  const staticInitPromise = window.MujamStaticClient
+    ? window.MujamStaticClient.tryInit().then((ready) => {
+        if (ready) {
+          useStaticClient = true;
+          if (searchInput.value.trim() && bodyEl.classList.contains("state-search")) {
+            runSearch(searchInput.value);
+          }
         }
-      }
-    });
-  }
+        return Boolean(ready);
+      })
+    : Promise.resolve(false);
 
   function escapeHtml(str) {
     return String(str || "")
@@ -634,6 +629,9 @@
   // Open side-by-side Reader
   async function openRoot(rootAr, pushUrl = true) {
     const t0 = performance.now();
+    if (!useStaticClient) {
+      await staticInitPromise;
+    }
     let payload = null;
     if (useStaticClient && window.MujamStaticClient) {
       payload = await window.MujamStaticClient.getRootEntry(rootAr);
@@ -641,7 +639,12 @@
       const resp = await fetch(`/api/root/${encodeURIComponent(rootAr)}`);
       if (resp.ok) payload = await resp.json();
     }
-    if (!payload) return;
+    if (!payload) {
+      setKeypadOpen(false);
+      searchInput.value = rootAr;
+      await runSearch(rootAr);
+      return;
+    }
     currentRootPayload = payload;
     activeFormFilter = "ALL";
     arHighlightInput.value = "";
@@ -650,10 +653,14 @@
     abbrToast.classList.add("hidden");
     setKeypadOpen(false);
 
-    // Choose active Arabic source cleanly
+    // Choose active Arabic source cleanly (auto-switch for the 2,736 Tāj-only roots)
     const hasLisan = (payload.lisan_entries || []).length > 0;
     const hasTaj = (payload.taj_entries || []).length > 0;
-    if (activeLayout === "taj" && hasTaj) {
+    if (activeLayout === "taj" && !hasTaj && hasLisan) {
+      applyLayoutMode("lisan");
+    } else if (activeLayout === "lisan" && !hasLisan && hasTaj) {
+      applyLayoutMode("taj");
+    } else if (activeLayout === "taj" && hasTaj) {
       activeArSource = "taj";
     } else if (activeLayout === "lisan" && hasLisan) {
       activeArSource = "lisan";
@@ -1183,6 +1190,9 @@
   }
 
   window.addEventListener("popstate", () => {
+    applyRoute(resolveRoute());
+  });
+  window.addEventListener("hashchange", () => {
     applyRoute(resolveRoute());
   });
 

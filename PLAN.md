@@ -113,8 +113,17 @@ Any agent picking up this plan must evaluate architectural, UX, and data decisio
 
 ### Phase 4 — Public Open-Source Release & Low-Ops Hardening
 - [x] Add `README.md`, `LICENSE` + `NOTICE`, reproducible build instructions, and GitHub Actions CI (`ruff`, `pytest`, static JS parity check, GitHub Pages CD).
+- [x] **Stack Hardening & Payload Optimization Audit (2026-12-31):**
+  - Decouple FastAPI runtime from offline XML ETL via shared `etl/constants.py`.
+  - Strip build-only duplicate prose (`raw_text`, `plain_text`, `glosses`) from `entries_store.sqlite` & static JSON payloads (~50% storage reduction), finalize SQLite out of WAL mode, and emit `data/manifest.json` (SHA-256 + counts).
+  - Add thread-local read-only SQLite pooling, `O(1)` Buckwalter slug lookup, `GZipMiddleware`, `/api/health`, and `Permissions-Policy` / `COOP` headers.
+  - Close Python ↔ Static JS parity gaps (`VICTORIAN_SYNONYMS`, irregular roots, Form VIII `-t-` *wazn*, empty-query featured roots) and auto-switch Arabic reader tab to *Tāj al-ʿArūs* for the 2,736 *Tāj*-only roots.
 - [ ] Add `CONTRIBUTING.md`, Playwright browser smoke check, and verify free-tier quota alerts.
 - [ ] Publish v1 open-source release.
+
+### Phase 5 — Future Next-Gen Stack & Community Roadmap *(Deferred Post-POC)*
+- [ ] Split 35k archival volume pages into single-page scans on Cloudflare R2 (`£0` egress) via `etl/pdf_links.py`.
+- [ ] Add open CC-licensed concise modern gloss layer (`kaikki.org` / Wiktionary + reCAPTCHA-style calibrated 1-tap community consensus loop).
 
 ---
 

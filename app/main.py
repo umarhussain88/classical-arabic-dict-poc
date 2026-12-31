@@ -9,9 +9,12 @@ Security-by-omission design (PLAN.md Persona 2):
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -20,14 +23,26 @@ from app.search_engine import LexiconSearchEngine
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
+engine = LexiconSearchEngine()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    try:
+        yield
+    finally:
+        engine.close()
+
+
 app = FastAPI(
-    title="Classical Arabic Dictionary POC (Lane + Lisān al-ʿArab)",
-    version="0.1.0",
+    title="Classical Arabic Dictionary (Lane + Lisān al-ʿArab + Tāj al-ʿArūs)",
+    version="0.2.0",
     docs_url="/api/docs",
     redoc_url=None,
+    lifespan=lifespan,
 )
 
-engine = LexiconSearchEngine()
+app.add_middleware(GZipMiddleware, minimum_size=500)
 
 
 @app.middleware("http")
@@ -46,7 +61,17 @@ async def security_headers_middleware(request: Request, call_next):
     )
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "interest-cohort=(), camera=(), microphone=(), geolocation=()"
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     return response
+
+
+@app.get("/api/health")
+def api_health() -> JSONResponse:
+    return JSONResponse(
+        {"status": "ok", "roots_loaded": len(engine.docs)},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.get("/api/stats")

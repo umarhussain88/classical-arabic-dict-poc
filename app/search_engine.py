@@ -1,19 +1,21 @@
 """In-RAM Typesense-style prefix, phonetic, English-gloss, and Arabic-morphology search engine.
 
-Holds all ~9,900 root documents in ~4 MB of RAM for sub-2ms search-as-you-type autocomplete
+Holds all 12,876 root documents in RAM for sub-2ms search-as-you-type autocomplete
 sorted by deterministic Classical Prominence Score, while retrieving full side-by-side
-Lane + Lisān al-ʿArab entries in O(1) by primary key from entries_store.sqlite.
+Lane + Lisān al-ʿArab + Tāj al-ʿArūs entries in O(1) by primary key from entries_store.sqlite.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
-from etl.build_index import _VICTORIAN_SYNONYMS, LANE_ABBREVIATIONS
+from etl.constants import LANE_ABBREVIATIONS, VICTORIAN_SYNONYMS
 from etl.normalize import clean_root_letters, format_root_spaced, normalize_arabic
 from etl.stemmer import guess_roots
 
@@ -104,7 +106,7 @@ def _expand_gloss_words(gloss_text: str) -> set[str]:
     words: set[str] = set()
     for tok in re.findall(r"[a-zA-Z]{3,}", gloss_text.lower()):
         words.add(tok)
-        for syn in _VICTORIAN_SYNONYMS.get(tok, ()):
+        for syn in VICTORIAN_SYNONYMS.get(tok, ()):
             for sub in syn.split():
                 if len(sub) >= 3:
                     words.add(sub)
@@ -119,12 +121,16 @@ class LexiconSearchEngine:
         self.db_path = db_path or (DATA_DIR / "entries_store.sqlite")
         self.docs: list[dict] = []
         self.by_root: dict[str, dict] = {}
+        self.by_bw: dict[str, str] = {}
         self.known_roots: set[str] = set()
         self.norm_to_roots: dict[str, list[str]] = {}
         self.prominence_map: dict[str, float] = {}
         self.has_lane_map: dict[str, bool] = {}
         # Precomputed fast-scan tuples for <1.5ms keystroke search
         self._fast_rows: list[tuple] = []
+        self._tls = threading.local()
+        self._conn_lock = threading.Lock()
+        self._open_conns: list[sqlite3.Connection] = []
         self._load()
 
     def _load(self) -> None:
@@ -155,6 +161,8 @@ class LexiconSearchEngine:
             all_en = set(d.get("en_keywords", ())) | top_weighted_en
 
             bw_raw = d.get("root_bw", "")
+            if bw_raw:
+                self.by_bw.setdefault(bw_raw, r)
             bw_lower = bw_raw.lower()
             has_real_lemma = bool(d.get("has_lane") and d.get("lemma_ar") != r)
 
@@ -438,31 +446,45 @@ class LexiconSearchEngine:
             "results": results,
         }
 
+    def _get_ro_conn(self) -> sqlite3.Connection:
+        conn: sqlite3.Connection | None = getattr(self._tls, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True, check_same_thread=False)
+            conn.execute("PRAGMA query_only = ON;")
+            self._tls.conn = conn
+            with self._conn_lock:
+                self._open_conns.append(conn)
+        return conn
+
+    def close(self) -> None:
+        """Close any pooled thread-local read-only SQLite connections."""
+        with self._conn_lock:
+            conns = list(self._open_conns)
+            self._open_conns.clear()
+        self._tls = threading.local()
+        for c in conns:
+            with contextlib.suppress(sqlite3.Error):
+                c.close()
+
     def get_root_entry(self, root_slug: str) -> dict | None:
-        """Fetch full side-by-side Lane + Lisān al-ʿArab entry in O(1) from SQLite store."""
-        cleaned = clean_root_letters(root_slug) or root_slug.strip()
+        """Fetch full side-by-side Lane + Lisān + Tāj entry in O(1) from SQLite store."""
+        raw_slug = (root_slug or "").strip()
+        cleaned = clean_root_letters(raw_slug) or raw_slug
         target = cleaned
         if target not in self.by_root:
-            # Fallback: try normalized lookup (e.g. /root/اخذ -> أخذ, /root/رمى -> رمي)
+            # Fallback 1: normalized Arabic lookup (e.g. /root/اخذ -> أخذ, /root/رمى -> رمي)
             norm = normalize_arabic(cleaned)
             cands = self.norm_to_roots.get(norm, [])
             if cands:
                 target = cands[0]
-            else:
-                # Try Buckwalter slug (e.g. /root/nSr or /root/ktb)
-                for d in self.docs:
-                    if d["root_bw"] == root_slug.strip():
-                        target = d["root_ar"]
-                        break
+            elif raw_slug in self.by_bw:
+                # Fallback 2: O(1) Buckwalter slug lookup (e.g. /root/nSr or /root/ktb)
+                target = self.by_bw[raw_slug]
 
-        conn = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True)
-        try:
-            row = conn.execute(
-                "SELECT payload_json FROM root_entries WHERE root_ar = ?",
-                (target,),
-            ).fetchone()
-        finally:
-            conn.close()
+        row = self._get_ro_conn().execute(
+            "SELECT payload_json FROM root_entries WHERE root_ar = ?",
+            (target,),
+        ).fetchone()
 
         if not row:
             return None

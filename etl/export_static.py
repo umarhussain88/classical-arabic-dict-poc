@@ -50,6 +50,8 @@ def export_static_site() -> None:
         "/*\n"
         "  X-Content-Type-Options: nosniff\n"
         "  Referrer-Policy: no-referrer\n"
+        "  Permissions-Policy: interest-cohort=(), camera=(), microphone=(), geolocation=()\n"
+        "  Cross-Origin-Opener-Policy: same-origin\n"
         "  Content-Security-Policy: default-src 'self'; script-src 'self'; "
         "style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; "
         "img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'\n\n"
@@ -57,6 +59,9 @@ def export_static_site() -> None:
         "  Cache-Control: public, max-age=86400, stale-while-revalidate=604800\n"
     )
     (DIST_DIR / "_headers").write_text(headers_txt, encoding="utf-8")
+    manifest_src = DATA_DIR / "manifest.json"
+    if manifest_src.exists():
+        shutil.copy2(manifest_src, DIST_DIR / "data" / "manifest.json")
     (DIST_DIR / "_redirects").write_text(
         "/about          /index.html     200\n"
         "/root/static/*  /static/:splat  200\n"
