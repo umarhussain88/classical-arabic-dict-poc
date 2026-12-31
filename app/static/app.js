@@ -365,17 +365,18 @@
     }
 
     kpResults.innerHTML = kpResultsList
-      .map(
-        (r, idx) => `
-        <button type="button" class="kp-res-row ${idx === kpSelectedIdx ? "selected" : ""}" data-open-root="${escapeHtml(r.root_ar)}">
+      .map((r, idx) => {
+        const glossHtml = formatGlossHtml(r.primary_gloss || "");
+        return `
+        <div role="option" tabindex="0" class="kp-res-row ${idx === kpSelectedIdx ? "selected" : ""}" data-open-root="${escapeHtml(r.root_ar)}">
           <div class="kp-res-left">
             <span class="ar-radicals" lang="ar" dir="rtl">${escapeHtml(formatRadicals(r.root_ar))}</span>
             ${r.lemma_ar && r.lemma_ar !== r.root_ar ? `<span class="ar-lemma" lang="ar" dir="rtl">${escapeHtml(r.lemma_ar)}</span>` : ""}
-            <span class="lat-lemma">${escapeHtml(r.lemma_latin || "")}</span>
+            ${r.lemma_latin ? `<span class="lat-lemma">${escapeHtml(r.lemma_latin)}</span>` : ""}
           </div>
-          <span class="kp-res-gloss">${formatGlossHtml(r.primary_gloss || "")}</span>
-        </button>`
-      )
+          ${glossHtml ? `<div class="kp-res-gloss">${glossHtml}</div>` : ""}
+        </div>`;
+      })
       .join("");
   }
 
@@ -421,13 +422,21 @@
     if (ev.key === "ArrowDown" && kpResultsList.length) {
       ev.preventDefault();
       kpSelectedIdx = Math.min(kpResultsList.length - 1, kpSelectedIdx + 1);
-      kpResults.querySelectorAll(".kp-res-row").forEach((el, idx) => el.classList.toggle("selected", idx === kpSelectedIdx));
+      kpResults.querySelectorAll(".kp-res-row").forEach((el, idx) => {
+        const active = idx === kpSelectedIdx;
+        el.classList.toggle("selected", active);
+        if (active) el.scrollIntoView({ block: "nearest" });
+      });
       return;
     }
     if (ev.key === "ArrowUp" && kpResultsList.length) {
       ev.preventDefault();
       kpSelectedIdx = Math.max(0, kpSelectedIdx - 1);
-      kpResults.querySelectorAll(".kp-res-row").forEach((el, idx) => el.classList.toggle("selected", idx === kpSelectedIdx));
+      kpResults.querySelectorAll(".kp-res-row").forEach((el, idx) => {
+        const active = idx === kpSelectedIdx;
+        el.classList.toggle("selected", active);
+        if (active) el.scrollIntoView({ block: "nearest" });
+      });
       return;
     }
     if (ev.key === "Enter" && kpResultsList.length) {

@@ -461,8 +461,10 @@ body:not(.state-home) .hero-wordmark {
 .kp-results {
   margin-top: 0.75rem;
   border-top: 1px solid var(--border);
-  max-height: 34vh;
+  max-height: 36vh;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 0.35rem;
 }
 
 .kp-results:empty {
@@ -470,22 +472,19 @@ body:not(.state-home) .hero-wordmark {
 }
 
 .kp-res-row {
-  appearance: none;
-  -webkit-appearance: none;
-  font: inherit;
   box-sizing: border-box;
   width: 100%;
   border: 0;
   border-bottom: 1px solid var(--border);
   background: transparent;
   color: var(--ink);
-  padding: 0.62rem 0.5rem;
+  padding: 0.52rem 0.55rem;
   text-align: left;
   cursor: pointer;
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  align-items: baseline;
-  column-gap: 1.05rem;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.12rem;
 }
 
 .kp-res-row:last-child {
@@ -498,10 +497,10 @@ body:not(.state-home) .hero-wordmark {
 }
 
 .kp-res-left {
-  display: inline-flex;
+  display: flex;
   align-items: baseline;
-  gap: 0.65rem;
-  white-space: nowrap;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.65rem;
   line-height: 1.5;
 }
 
@@ -510,21 +509,14 @@ body:not(.state-home) .hero-wordmark {
   width: 100%;
   display: block;
   font-family: "Newsreader", Georgia, serif;
-  font-size: 0.88rem;
-  line-height: 1.65;
+  font-size: 0.9rem;
+  line-height: 1.6;
   color: var(--ink-secondary);
   direction: ltr;
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-@media (max-width: 540px) {
-  .kp-res-row {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 0.16rem;
-  }
 }
 
 .keypad-actions {
