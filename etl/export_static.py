@@ -10,7 +10,9 @@ Creates:
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import shutil
 import sqlite3
 import time
@@ -34,16 +36,24 @@ def export_static_site() -> None:
     (DIST_DIR / "static").mkdir(parents=True)
     (DIST_DIR / "data" / "entries").mkdir(parents=True)
 
-    # 1. Copy static assets (relative ./static/ paths support GitHub Pages subpaths)
-    index_html = (STATIC_SRC / "index.html").read_text(encoding="utf-8")
-    index_html = index_html.replace('href="/static/', 'href="./static/').replace('src="/static/', 'src="./static/')
-    (DIST_DIR / "index.html").write_text(index_html, encoding="utf-8")
-    (DIST_DIR / "404.html").write_text(index_html, encoding="utf-8")
-    (DIST_DIR / ".nojekyll").write_text("", encoding="utf-8")
-
+    # 1. Copy static assets + stamp content-hash cache busters (?v=<sha256[:8]>)
+    asset_hashes: dict[str, str] = {}
     for asset in STATIC_SRC.iterdir():
         if asset.is_file() and asset.name != "index.html":
             shutil.copy2(asset, DIST_DIR / "static" / asset.name)
+            asset_hashes[asset.name] = hashlib.sha256(asset.read_bytes()).hexdigest()[:8]
+
+    index_html = (STATIC_SRC / "index.html").read_text(encoding="utf-8")
+    index_html = index_html.replace('href="/static/', 'href="./static/').replace('src="/static/', 'src="./static/')
+    for name, digest in asset_hashes.items():
+        index_html = re.sub(
+            rf"(\./static/{re.escape(name)})(?:\?v=[^\"']+)?",
+            rf"\1?v={digest}",
+            index_html,
+        )
+    (DIST_DIR / "index.html").write_text(index_html, encoding="utf-8")
+    (DIST_DIR / "404.html").write_text(index_html, encoding="utf-8")
+    (DIST_DIR / ".nojekyll").write_text("", encoding="utf-8")
 
     # 2. Cloudflare Pages _headers (strict CSP + immutable entry caching) and _redirects
     headers_txt = (
