@@ -758,6 +758,7 @@ def build_all() -> None:
         slim_summary = {
             k: v for k, v in doc.items() if k not in ("en_keywords", "phonetic_keys")
         }
+        ordered_lane = sorted(lane_groups, key=lambda g: (g["is_grouped"], g["is_supplement"]))
         slim_lane = [
             {
                 "lane_root_bw": g["lane_root_bw"],
@@ -777,7 +778,7 @@ def build_all() -> None:
                     for e in g["entries"]
                 ],
             }
-            for g in lane_groups
+            for g in ordered_lane
         ]
         slim_lisan = [
             {k: v for k, v in b.items() if k != "raw_text"}

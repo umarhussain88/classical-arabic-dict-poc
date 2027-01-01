@@ -24,6 +24,8 @@ window.MujamStaticClient = (() => {
     forgave: ["forgive", "forgiveness", "pardon"],
     prescribed: ["ordain", "command", "decree", "obligatory"],
     ordained: ["decree", "command", "prescribe"],
+    said: ["say", "speak", "tell"],
+    spoke: ["say", "speak", "tell"],
     uttered: ["say", "speak", "spoke"],
     slaughtered: ["kill", "sacrifice"],
     slew: ["kill", "killed", "slay"],

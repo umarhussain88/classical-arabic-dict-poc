@@ -341,12 +341,11 @@ def fallback_root_phonetic(root_ar: str) -> tuple[str, list[str]]:
     bw = arabic_to_buckwalter(root_ar)
     if not bw:
         return "", []
-    # Build simple C1aC2aC3a reading for 3-consonant strong roots so prefix autocomplete still works
-    if len(bw) == 3 and all(c not in "AwYy|" for c in bw):
+    consonants = "-".join(_BW_TO_ACADEMIC.get(c, c) for c in bw)
+    # Build C1aC2aC3a reading for 3-letter roots (including hollow/defective w/y like qwl -> qawala)
+    if len(bw) == 3 and all(c not in "A|" for c in bw):
         synth = f"{bw[0]}a{bw[1]}a{bw[2]}a"
         _, keys = perseus_lemma_to_latin(synth)
-        consonants = "-".join(_BW_TO_ACADEMIC.get(c, c) for c in bw)
         return consonants, keys
-    consonants = "-".join(_BW_TO_ACADEMIC.get(c, c) for c in bw)
     plain = re.sub(r"[^a-z]", "", "".join(_BW_TO_PLAIN_ASCII.get(c, c) for c in bw).lower())
     return consonants, [plain] if plain else []

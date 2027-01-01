@@ -58,6 +58,9 @@ def test_lane_root_alignment_and_morphology_edge_cases() -> None:
     assert "زلل" in [r["root_ar"] for r in engine.search("زلزال", limit=3)["results"]]
     assert "وسس" in [r["root_ar"] for r in engine.search("وسواس", limit=3)["results"]]
     assert "حلل" in [r["root_ar"] for r in engine.search("محل", limit=3)["results"]]
+    assert engine.search("say", limit=3)["results"][0]["root_ar"] == "قول"
+    assert engine.search("qa wa laa", limit=3)["results"][0]["root_ar"] == "قول"
+    assert engine.search("qala", limit=3)["results"][0]["root_ar"] == "قول"
 
 
 def test_phonetic_prefix_and_prominence_ranking() -> None:
