@@ -14,11 +14,22 @@ _TRAILING_OBJ_RE = re.compile(r"(?:hu|haA|humo|hum|humaA|hun~a|ka|ki|niY)$")
 
 # Multi-character Perseus sequences (ordered longest-first)
 _PERSEUS_MULTI: tuple[tuple[str, str], ...] = (
+    ("XXX", "[…]"),                   # Editorial lacuna in Perseus XML
     ("aA='", "\u064e\u0627\u0621"),  # ـَاء (e.g. jaA='atohu -> جَاءَتْهُ)
     ("A='", "\u0627\u0621"),         # اء (e.g. t$A='m -> تشاءم)
     ("aAo", "\u064e\u0627"),         # ـَا quiescent long alif (e.g. takaAotaba -> تَكَاتَبَ)
     ("iY~", "\u0650\u064a\u0651"),   # ـِيّ (e.g. kutubiY~N -> كُتُبِيٌّ)
     ("iy~", "\u0650\u064a\u0651"),   # ـِيّ
+    ("A~a^a", "\u0623\u0651\u064e"), # أَّ (Perseus &Ba; entity expansion after shadda)
+    ("A~a^", "\u0623\u0651\u064e"),  # أَّ
+    ("A~u^", "\u0623\u0651\u064f"),  # أُّ
+    ("A~i^", "\u0625\u0651\u0650"),  # إِّ
+    ("Aa^a", "\u0623\u064e"),        # أَ (Perseus &Ba; entity expansion e.g. $aAa^a, A_i$otaAa^a)
+    ("Au^a", "\u0623\u064f"),        # أُ (Perseus &Bu; entity expansion e.g. $aAu^a, yaAu^a)
+    ("Au^u", "\u0623\u064f"),        # أُ
+    ("Aa^", "\u0623\u064e"),         # أَ
+    ("Au^", "\u0623\u064f"),         # أُ
+    ("Ai^", "\u0625\u0650"),         # إِ
     ("A^a", "\u0623\u064e"),         # أَ
     ("A^u", "\u0623\u064f"),         # أُ
     ("A^i", "\u0625\u0650"),         # إِ
@@ -77,7 +88,10 @@ _PERSEUS_SINGLE: dict[str, str] = {
     "Y": "\u0649",  # ى
     "y": "\u064a",  # ي
     "P": "\u067e",  # پ (Persian loanwords)
+    "J": "\u0686",  # چ (Persian/Turkish loanwords in Lane e.g. JaAdaro -> چَادَرْ)
     "G": "\u06af",  # گ (Persian loanwords)
+    "C": "\u062c",  # ج (Perseus variant in laACowrodo -> لَاجْوَرْد)
+    "L": "\u0627",  # ا (Perseus OCR variant for alif wasla in LjotamaEatn)
     "a": "\u064e",  # َ
     "u": "\u064f",  # ُ
     "i": "\u0650",  # ِ
@@ -86,6 +100,8 @@ _PERSEUS_SINGLE: dict[str, str] = {
     "K": "\u064d",  # ٍ
     "~": "\u0651",  # ّ
     "o": "\u0652",  # ْ
+    "=": "\u0653",  # ٓ (combining madda above e.g. H`m= -> حٰمٓ, A=l=m= -> آلٓمٓ)
+    "^": "\u0654",  # ٔ (combining hamza above)
     "`": "\u0670",  # ٰ (dagger alif)
     "V": "",        # unspecified vowel marker in Perseus
 }
@@ -128,6 +144,9 @@ _AR_TO_BW: dict[str, str] = {
     "\u0648": "w",
     "\u0649": "Y",
     "\u064a": "y",
+    "\u067e": "p",
+    "\u0686": "j",
+    "\u06af": "g",
 }
 
 # Academic ALA-LC / DMG-style consonant display & plain ASCII search equivalents
@@ -228,10 +247,10 @@ def clean_perseus_lemma(raw_orth: str) -> str:
     if not raw_orth:
         return ""
     token = raw_orth.strip().split()[0]
-    # Only strip object suffix if token stays long enough to be a complete word (>= 5 chars)
-    if len(token) >= 7:
+    # Strip trailing attached object pronoun (e.g. katabahu -> kataba, A$qAhu -> A$qA)
+    if len(token) >= 6:
         stripped = _TRAILING_OBJ_RE.sub("", token)
-        if len(stripped) >= 5:
+        if len(stripped) >= 4:
             token = stripped
     return token
 

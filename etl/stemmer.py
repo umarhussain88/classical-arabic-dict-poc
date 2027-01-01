@@ -48,7 +48,7 @@ _IRREGULAR_MAP: dict[str, list[tuple[str, str]]] = {
 
 _PROCLITICS = ("", "و", "ف", "ب", "ك", "ل", "س", "وب", "وف", "ول", "وس", "فب", "فل", "فس")
 _OBJ_SUFFIXES = ("", "كم", "هم", "هما", "هن", "كن", "نا", "ها", "ني", "ه", "ك")
-_INFL_SUFFIXES = ("", "ون", "ين", "ان", "ات", "تم", "تن", "تما", "نا", "وا", "تا", "ت", "ن", "ا", "ه", "ي")
+_INFL_SUFFIXES = ("", "ون", "ين", "ان", "ات", "يه", "تم", "تن", "تما", "نا", "وا", "تا", "ت", "ن", "ا", "ه", "ي")
 
 
 def guess_roots(
@@ -75,8 +75,14 @@ def guess_roots(
         # Exact root letters match at full confidence; folded hamza/alif variants (باب -> بأب)
         # score lower so true hollow/weak roots (بوب) outrank accidental hamza collisions.
         if raw_cand in known_roots:
+            is_alif_stub = (
+                not has_lane_flag.get(raw_cand, True)
+                and len(raw_cand) == 3
+                and ("ا" in (raw_cand[1], raw_cand[2]))
+            )
+            stub_pen = -0.14 if is_alif_stub else 0.0
             p_bonus = min(prom.get(raw_cand, 0.0) / 100.0, 1.0) * 0.14
-            score = conf + p_bonus
+            score = conf + stub_pen + p_bonus
             prev = best.get(raw_cand)
             if prev is None or score > prev[0]:
                 best[raw_cand] = (score, reason)
@@ -101,12 +107,14 @@ def guess_roots(
             if prev is None or score > prev[0]:
                 best[kr] = (score, why)
 
-    # 0. Exact root match (penalize tiny <20-prominence or Lane-less medial-alif stubs like 'قال' vs 'قول')
-    if cleaned in known_roots:
-        is_weak_alif_stub = not has_lane_flag.get(cleaned, True) and len(cleaned) == 3 and cleaned[1] == "ا"
-        exact_base = 1.00 if (prom.get(cleaned, 0.0) >= 20.0 and not is_weak_alif_stub) else 0.78
+    # 0. Exact root match (penalize tiny <20-prominence, 2-letter stubs, or shadda-geminate words)
+    if cleaned in known_roots and not (has_shadda and len(cleaned) == 2):
+        is_stub = not has_lane_flag.get(cleaned, True) and (
+            len(cleaned) <= 2 or (len(cleaned) == 3 and ("ا" in (cleaned[1], cleaned[2])))
+        )
+        exact_base = 1.00 if (prom.get(cleaned, 0.0) >= 20.0 and not is_stub) else 0.78
         add(cleaned, exact_base, "exact root")
-    else:
+    elif not (has_shadda and len(cleaned) == 2):
         add(cleaned, 1.00, "exact root")
 
     norm_word = normalize_arabic(cleaned)
@@ -120,7 +128,10 @@ def guess_roots(
         if len(before) == 2 and after in ("ن", ""):
             add(before + "أ", 0.98, "alif madda (آ <- أا)")
         if not before and len(after) >= 2:
-            add("أ" + after[:2], 0.96, "initial alif madda (آ <- أا)")
+            norm_after = normalize_arabic(after)
+            add("أ" + norm_after[:2], 0.96, "initial alif madda (آ <- أا)")
+            if norm_after[1] in ("ا", "ي"):
+                add("أ" + norm_after[0] + "و", 0.94, "initial alif madda defective")
 
     # 1. Irregular / orthographic lookup (with or without ال / proclitics)
     for stem_try in _strip_outer_affixes(norm_word):
@@ -212,15 +223,19 @@ def _analyze_templatic_stem(stem: str, conf: float, add, *, has_shadda: bool = F
             add(c1 + "و" + c3, conf - 0.02, "hollow (أجوف واوي)")
             add(c1 + "ي" + c3, conf - 0.02, "hollow (أجوف يائي)")
             add(c1 + "أ" + c3, conf - 0.03, "medial hamza")
+            if c2 == "ا":
+                add(c1 + c3 + c3, conf - (0.01 if has_shadda else 0.03), "geminate participle (فاعّ)")
             if c3 == "ء":
                 add(c1 + "ي" + "أ", conf - 0.01, "hollow + final hamza (جاء)")
                 add(c1 + "و" + "أ", conf - 0.01, "hollow + final hamza (ساء)")
+        elif c2 == "ي":
+            add(c1 + "و" + c3, conf - 0.03, "hollow iʿlāl (فِعل <- و)")
         if c3 in ("ا", "ي", "ء"):
             add(c1 + c2 + "ي", conf - 0.02, "defective (ناقص يائي)")
             add(c1 + c2 + "و", conf - 0.02, "defective (ناقص واوي)")
             add(c1 + c2 + "أ", conf - 0.03, "final hamza")
-        # Imperfective of 2-letter weak/geminate (يشد -> شدد, يقل -> قول, يصل -> وصل, يرم -> رمي)
-        if c1 in ("ي", "ت", "ن", "ا"):
+        # Imperfective / mīm-noun of 2-letter weak/geminate (يشد -> شدد, محل -> حلل, مفت -> فتي)
+        if c1 in ("ي", "ت", "ن", "ا", "م"):
             _analyze_templatic_stem(stem[1:], conf - 0.05, add, has_shadda=has_shadda)
 
     # Form X: استـ / يستـ / تستـ / نستـ / مستـ
@@ -295,9 +310,27 @@ def _analyze_templatic_stem(stem: str, conf: float, add, *, has_shadda: bool = F
             if c2 == "ء":
                 add(c1 + "و" + c3, conf - 0.01, "hollow participle (قائل)")
                 add(c1 + "ي" + c3, conf - 0.01, "hollow participle (بائع)")
-        # فعال / فعول / فعيل (كتاب -> كتب, غفور -> غفر, رحيم -> رحم)
+        # فيعل / فوعل (صيدن -> صدن, جوهر -> جهر, كوثر -> كثر)
+        if stem[1] in ("ي", "و"):
+            add(stem[0] + stem[2] + stem[3], conf - 0.03, "augmented pattern (فيعل/فوعل)")
+        # فعال / فعول / فعيل + defective ibdāl ـاء (دعاء -> دعو, بناء -> بني, حساء -> حسو, ضراء -> ضرو/ضري)
         if stem[2] in ("ا", "و", "ي"):
             add(stem[0] + stem[1] + stem[3], conf - 0.02, "nominal pattern (فعال/فعول/فعيل)")
+            if stem[2] == "ا" and stem[3] == "ء":
+                add(stem[0] + stem[1] + "و", conf - 0.01, "defective masdar (فعال <- و)")
+                add(stem[0] + stem[1] + "ي", conf - 0.01, "defective masdar (فعال <- ي)")
+                add(stem[0] + stem[1] + "أ", conf - 0.02, "final hamza")
+        # مُضَارّ / مُذَارّ -> مضار / مذار -> ضرر / ذرر
+        if stem[0] == "م" and stem[2] == "ا":
+            add(stem[1] + stem[3] + stem[3], conf - 0.01, "geminate participle (مُفَاعّ)")
+        # أفعل ناقص (أعطى / أشقاه -> اشقا -> شقو/شقي)
+        if stem[0] == "ا" and stem[3] in ("ا", "ي", "ء"):
+            boost = 0.02 if stem[3] in ("ا", "ي") else -0.01
+            add(stem[1] + stem[2] + "و", conf + boost, "Form IV defective (أفعل <- و)")
+            add(stem[1] + stem[2] + "ي", conf + boost, "Form IV defective (أفعل <- ي)")
+        # Reduplicated R. Q. 1 cognate (طبطب -> طبب, زلزل -> زلل)
+        if stem[0] == stem[2] and stem[1] == stem[3]:
+            add(stem[0] + stem[1] + stem[1], conf - 0.03, "reduplicated geminate (R. Q.)")
         # أفعل / يفعل / تفعل / نفعل / مفعل (يكتب -> كتب, مؤمن -> أمن, مكتب -> كتب, مقام -> قوم)
         if stem[0] in ("ا", "ي", "ت", "ن", "م"):
             if stem[0] == "م" and stem[1] == "ء":
@@ -328,6 +361,19 @@ def _analyze_templatic_stem(stem: str, conf: float, add, *, has_shadda: bool = F
         # فعلان (رحمان / غفران -> رحم / غفر)
         if stem.endswith("ان"):
             add(stem[:3], conf - 0.02, "masdar/adjective (فعلان)")
+        # Quadriliteral nominals & plurals (صمالخ / دفاتر -> صملخ / دفتر; زلزال -> زلل; فأفاء -> فأفأ)
+        if stem[2] in ("ا", "و", "ي"):
+            add(stem[:2] + stem[3:], conf - 0.02, "quadriliteral pattern (فعالِل)")
+        if stem[3] in ("ا", "و", "ي"):
+            q4 = stem[:3] + ("أ" if stem[4] == "ء" else stem[4])
+            add(q4, conf - 0.01, "quadriliteral pattern (فعليل/فعلول)")
+            if q4[0] == q4[2] and q4[1] == q4[3]:
+                add(q4[0] + q4[1] + q4[1], conf - 0.01, "reduplicated masdar (فعلال <- فعل)")
+            elif q4[0] == q4[2] and q4[1] == "ا" and q4[3] == "أ":
+                add(q4[0] + "أ" + q4[0] + "أ", conf - 0.01, "reduplicated hamza masdar (فأفاء <- فأفأ)")
+        # Derived quadriliteral verbs & participles (تدحرج -> دحرج, مهندس -> هندس, اطمأن -> طمأن, اكفهر -> كفهر)
+        if stem[0] in ("ا", "ي", "ت", "ن", "م"):
+            _analyze_templatic_stem(stem[1:], conf - 0.02, add, has_shadda=has_shadda)
 
     # 6-letter templatic patterns
     if n == 6:

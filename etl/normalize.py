@@ -11,7 +11,15 @@ import re
 from etl.translit import perseus_to_arabic
 
 _TASHKEEL_RE = re.compile(r"[\u0610-\u061A\u0640\u064B-\u065F\u0670\u06D6-\u06ED]")
-_NON_ARABIC_LETTERS_RE = re.compile(r"[^\u0621-\u063A\u0641-\u064A\u0671\u067E\u06AF]")
+_NON_ARABIC_LETTERS_RE = re.compile(r"[^\u0621-\u063A\u0641-\u064A\u0671\u067E\u0686\u06AF]")
+
+# Closed-class 2-letter particles & letter-name headings in Lane that are genuinely biliteral
+_BILITERAL_PARTICLES = frozenset(
+    {
+        "ال", "أو", "لو", "في", "ذو", "ذا", "ذي", "ما", "لا",
+        "با", "تا", "ثا", "حا", "خا", "را", "زا", "سا", "فا", "ها", "وا",
+    }
+)
 
 _NORM_MAP = str.maketrans(
     {
@@ -62,30 +70,76 @@ def resolve_lane_div_roots(lane_n: str, known_lisan_roots: set[str], norm_to_lis
 
     Handles:
       - 'Quasi $dqm' -> ['شدقم']
-      - '$kw and $kY' -> ['شكو', 'شكي']
+      - '$kw and $kY' / 'Dbw or DbY' -> ['شكو', 'شكي'] / ['ضبو', 'ضبي']
+      - 'ytm &c.' -> ['يتم'] (strips English '&c.', 'accord. to some', ': see ...')
       - 'ktE ktf ktl' -> ['كتع', 'كتف', 'كتل']
-      - '$d' (geminate) -> ['شدد']
+      - '$d' / 'Hl' / 'Am' (geminate) -> ['شدد'] / ['حلل'] / ['أمم']
+      - 'TA^' / 'wl' (reduplicated) -> ['طأطأ'] / ['ولول']
       - 'rmY' (defective) -> ['رمي']
       - 'Ax*' (initial hamza written 'A' in Lane) -> ['أخذ']
     """
     s = lane_n.strip()
-    if s.startswith("Quasi "):
-        s = s[len("Quasi ") :].strip()
-    parts = [p.strip() for p in re.split(r"\s+and\s+|\s+", s) if p.strip()]
+    s = re.sub(r":\s*see\s+.*$", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"&c\.?", " ", s, flags=re.IGNORECASE)
+    s = re.sub(r"\baccord\.\s*to\s*some\b", " ", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bQuasi\b", " ", s)
+    s = re.sub(r"[(),;:]", " ", s)
+    parts = [p.strip() for p in re.split(r"\s+(?:and|or)\s+|\s+", s) if p.strip()]
     resolved: list[str] = []
     for part in parts:
+        # Preserve explicit hamza distinction on 2-letter roots (lA='لا' vs lA^='لأ'->'لألأ')
+        had_explicit_hamza = "^" in part or "'" in part or "O" in part or "I" in part
         ar = clean_root_letters(perseus_to_arabic(part))
         if not ar:
             continue
         if ar.endswith("\u0649"):
             ar = ar[:-1] + "\u064a"
-        cand = _match_canonical(ar, known_lisan_roots, norm_to_lisan)
+        cand = _match_canonical(ar, known_lisan_roots, norm_to_lisan, had_explicit_hamza=had_explicit_hamza)
         if cand not in resolved:
             resolved.append(cand)
     return resolved
 
 
-def _match_canonical(ar: str, known_lisan_roots: set[str], norm_to_lisan: dict[str, str]) -> str:
+def _match_canonical(
+    ar: str,
+    known_lisan_roots: set[str],
+    norm_to_lisan: dict[str, str],
+    *,
+    had_explicit_hamza: bool = False,
+) -> str:
+    # 1. Lane writes geminate (Hl -> حلل, Am -> أمم) and reduplicated (TA^ -> طأطأ, wl -> ولول)
+    # roots with 2 radicals. Resolve these BEFORE checking 2-letter stubs in known_lisan_roots.
+    if len(ar) == 2 and (had_explicit_hamza or ar not in _BILITERAL_PARTICLES):
+        bases = [ar]
+        if ar.startswith("\u0627"):
+            bases.append("\u0623" + ar[1])
+        # (a) Triliteral geminate: حل -> حلل, ام -> أمم
+        for b in bases:
+            gem = b + b[1]
+            if gem in known_lisan_roots:
+                return gem
+        # (b) Reduplicated quadriliteral: طأ -> طأطأ, ول -> ولول, ده -> دهده
+        for b in bases:
+            redup = b + b
+            if redup in known_lisan_roots:
+                return redup
+        # (c) Defective 3rd radical: عو -> عوي, أي -> أيي
+        for b in bases:
+            for weak in ("\u064a", "\u0648"):
+                cand_w = b + weak
+                if cand_w in known_lisan_roots:
+                    return cand_w
+        # (d) Normalized fallback on geminate / reduplicated
+        for b in bases:
+            for synth in (b + b[1], b + b):
+                ns = normalize_arabic(synth)
+                if ns in norm_to_lisan:
+                    return norm_to_lisan[ns]
+        # (e) Synthesize canonical 3-letter geminate for Lane-only geminates (e.g. Sh -> صهه)
+        if ar[1] not in ("\u0627", "\u0648", "\u064a", "\u0623", "\u0621"):
+            b0 = "\u0623" + ar[1] if ar.startswith("\u0627") else ar
+            return b0 + b0[1]
+
     if ar in known_lisan_roots:
         return ar
     # Initial alif in Lane root labels represents hamza (أخذ, أكل, أمر)
@@ -93,15 +147,6 @@ def _match_canonical(ar: str, known_lisan_roots: set[str], norm_to_lisan: dict[s
         with_hamza = "\u0623" + ar[1:]
         if with_hamza in known_lisan_roots:
             return with_hamza
-    # Geminate roots in Lane are written with 2 letters ($d -> شدد, rm -> رمم)
-    if len(ar) == 2:
-        gem = ar + ar[1]
-        if gem in known_lisan_roots:
-            return gem
-        if ar.startswith("\u0627"):
-            gem_h = "\u0623" + ar[1] + ar[1]
-            if gem_h in known_lisan_roots:
-                return gem_h
     norm = normalize_arabic(ar)
     if norm in norm_to_lisan:
         return norm_to_lisan[norm]

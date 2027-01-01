@@ -222,14 +222,24 @@ class LexiconSearchEngine:
         scored: dict[str, tuple[float, str, str]] = {}
         detected_pills: list[dict] = []
 
-        # 1. Prefix autocomplete for 1–2 Arabic letters (sorted by prominence!)
-        if 1 <= len(norm_q) <= 2:
+        has_shadda = "\u0651" in q
+        is_two_char_word = len(norm_q) == 2 and (
+            has_shadda or norm_q in {"يد", "دم", "فم", "اب", "اخ", "شر"}
+        )
+
+        # 1. Prefix autocomplete for 1–2 Arabic letters (with geminate boost on 2-letter roots)
+        if len(norm_q) == 1 or (len(norm_q) == 2 and not is_two_char_word):
+            gem_norm = (norm_q + norm_q[1]) if len(norm_q) == 2 else ""
+            gem_exact = (letters + letters[1]) if len(letters) == 2 else ""
             for _d, r, r_norm, *_rest, prom, _has_lemma in self._fast_rows:
                 if r.startswith(letters) or r_norm.startswith(norm_q):
                     exact_prefix_bonus = 8.0 if r.startswith(letters) else 0.0
-                    scored[r] = (100.0 + exact_prefix_bonus + prom, "arabic_prefix", f"Starts with {letters}")
+                    gem_bonus = 22.0 if (gem_norm and (r == gem_exact or r_norm == gem_norm)) else 0.0
+                    kind = "geminate_root" if gem_bonus else "arabic_prefix"
+                    note = "Geminate root (مضعّف)" if gem_bonus else f"Starts with {letters}"
+                    scored[r] = (100.0 + exact_prefix_bonus + gem_bonus + prom, kind, note)
         else:
-            # 2. Morphological root candidates for 3+ letter Arabic input
+            # 2. Morphological root candidates for 3+ letter Arabic input (and 2-letter geminates/irregulars)
             candidates = guess_roots(
                 q,
                 self.known_roots,
@@ -256,7 +266,10 @@ class LexiconSearchEngine:
                 is_strong_exact = (
                     cand.reason == "exact root"
                     and doc["prominence_score"] >= 20.0
-                    and (doc["has_lane"] or len(clean_root_letters(q)) != 3 or clean_root_letters(q)[1] != "ا")
+                    and (
+                        doc["has_lane"]
+                        or (len(letters) >= 3 and (len(letters) != 3 or "ا" not in (letters[1], letters[2])))
+                    )
                 )
                 tier = 225.0 if is_strong_exact else (198.0 - idx * 14.0)
                 scored[cand.root_ar] = (

@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app.main import app, engine
+from etl.normalize import resolve_lane_div_roots
 from etl.translit import perseus_lemma_to_latin, perseus_to_arabic
 
 EVAL_PATH = Path(__file__).resolve().parent / "eval_queries.json"
@@ -24,6 +25,39 @@ def test_perseus_transliteration_accuracy() -> None:
     assert acad == "naṣara"
     assert "nasara" in keys
     assert "na sa ra" in keys
+
+    # Blind-audit Perseus edge cases: &Ba; hamza expansion, Qurʾānic madda, Persian chīm
+    assert perseus_to_arabic("$aAa^a") == "شَأَ"
+    assert perseus_to_arabic("H`m=") == "حٰمٓ"
+    assert perseus_to_arabic("JaAdaro") == "چَادَرْ"
+    assert perseus_to_arabic("laACowrodo") == "لَاجْورْدْ"
+
+
+def test_lane_root_alignment_and_morphology_edge_cases() -> None:
+    known = {"يتم", "ضبو", "ضبي", "حلل", "حل", "أمم", "أم", "طأطأ", "لا", "لألأ"}
+    n2l = {k: k for k in known}
+    assert resolve_lane_div_roots("ytm &c.", known, n2l) == ["يتم"]
+    assert resolve_lane_div_roots("Dbw or DbY", known, n2l) == ["ضبو", "ضبي"]
+    assert resolve_lane_div_roots("Hl", known, n2l) == ["حلل"]
+    assert resolve_lane_div_roots("Am", known, n2l) == ["أمم"]
+    assert resolve_lane_div_roots("TA^", known, n2l) == ["طأطأ"]
+    assert resolve_lane_div_roots("lA", known, n2l) == ["لا"]
+    assert resolve_lane_div_roots("lA^", known, n2l) == ["لألأ"]
+
+    # Ensure phantom roots from '&c.' / 'or' / 'to' do not exist in built index
+    assert "ؤ" not in engine.by_root
+    assert "حَلَّ" and engine.search("حَلَّ", limit=3)["results"][0]["root_ar"] == "حلل"
+    assert "حلل" in [r["root_ar"] for r in engine.search("انحلت", limit=3)["results"]]
+    assert "حسو" in [r["root_ar"] for r in engine.search("حساء", limit=3)["results"]]
+    assert "دعو" in [r["root_ar"] for r in engine.search("دعاء", limit=3)["results"]]
+    assert "عود" in [r["root_ar"] for r in engine.search("عيدية", limit=3)["results"]]
+    assert "شقو" in [r["root_ar"] for r in engine.search("أشقاه", limit=3)["results"]]
+    assert "أدي" in [r["root_ar"] for r in engine.search("آدى", limit=3)["results"]]
+    assert "صملخ" in [r["root_ar"] for r in engine.search("صمالخ", limit=3)["results"]]
+    assert "ضلل" in [r["root_ar"] for r in engine.search("الضالين", limit=3)["results"]]
+    assert "زلل" in [r["root_ar"] for r in engine.search("زلزال", limit=3)["results"]]
+    assert "وسس" in [r["root_ar"] for r in engine.search("وسواس", limit=3)["results"]]
+    assert "حلل" in [r["root_ar"] for r in engine.search("محل", limit=3)["results"]]
 
 
 def test_phonetic_prefix_and_prominence_ranking() -> None:
